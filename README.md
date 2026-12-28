@@ -10,15 +10,17 @@ unzip it and move the app to Applications. On a Mac with Apple silicon (M1 or la
 `AudioManager-AppleSilicon.zip` instead: the same app, half the size. `AudioManager.zip` works on every Mac, Intel too. The app isn't notarised by Apple: the first time, macOS blocks it; allow it in
 System Settings > Privacy & Security > **Open Anyway**. Later versions install from inside the app, of the same kind.
 
+The window has three tabs: **Play**, **Split** and **Tags**. Each keeps what is open in it while you use another.
+
 ## Player
 
-- **Folders…** adds folders of audio (MP3, M4A/AAC, WAV, AIFF, FLAC, CAF, and QTA from Voice Memos). Playing and splitting never change these files; only **Tags…** does, when you save.
+- **Folders…** adds folders of audio (MP3, M4A/AAC, WAV, AIFF, FLAC, CAF, and QTA from Voice Memos). Playing and splitting never change these files; only **Tags** does, when you save.
 - The library shows **Albums** (cover, name, artist and year), **Artists**, **Songs** and **Folders**, on the Mac and on the
   phone. It opens where you left it. In Songs on the Mac, click a column's name to sort.
-- **More** on a song, or a right-click, has Play next, Add to queue, Go to album, Go to artist, **Split…**, **Tags…** and
-  Show in Finder.
+- **More** on a song, or a right-click, has Play next, Add to queue, Go to album, Go to artist, Open in Split,
+  Open in Tags and Show in Finder.
 - Covers come from the files, or from a `cover.jpg`, `folder.jpg`, `front.jpg` or `album.jpg` (or .png) next to them. Artist, album and year come from
-  the tags: if an album is in pieces, give all its songs the same album artist in **Tags…**.
+  the tags: if an album is in pieces, give all its songs the same album artist in **Tags**.
 - Queue, shuffle, repeat, media keys. Closing the window keeps the music and the phone remote going; Quit ends them.
 - **Phone remote…** shows a code to scan with the phone, on the same Wi-Fi. The phone can browse the library and control playback, nothing else.
   If the Mac's address changes, scan again. The connection is plain HTTP: use it on networks you trust.
@@ -26,9 +28,9 @@ System Settings > Privacy & Security > **Open Anyway**. Later versions install f
 
 ## Splitting
 
-**Split…** (under **More** on a recording) finds the songs by listening for applause, speech and quiet pauses. Drag the edges in the
-waveform, split, join, name the songs or paste a setlist, then **Export songs**. They go to a new folder next to
-the recording, "<recording> - songs"; nothing is overwritten.
+In the **Split** tab, choose a recording (the longest come first). The app finds the songs by listening for applause,
+speech and quiet pauses. Drag the edges in the waveform, split, join, name the songs or paste a setlist, then **Export
+songs**. They go to a new folder next to the recording, "<recording> - songs"; nothing is overwritten.
 
 - MP3, M4A/AAC and QTA (saved as M4A): the audio is copied, not encoded again. MP3 cuts fall within 1/40 of a second.
 - WAV, AIFF, FLAC: the same samples as the original. M4A can be chosen instead, for smaller files.
@@ -60,7 +62,7 @@ the recording, "<recording> - songs"; nothing is overwritten.
 
 ## Tags
 
-**Tags…** (on an album, or under **More** on a song) opens the files of its folder, with those of the same album ticked:
+In the **Tags** tab, choose an album. It opens the files of its folder, with those of the album ticked:
 
 - Change title, artist and track number in the list. The fields above it change artist, album, album artist and year in
   all the ticked files.

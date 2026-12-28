@@ -10,6 +10,12 @@ How AudioManager works and why. Files are in `app/Sources/AudioManager/` unless 
   with its covers).
 - `Player` is main thread only.
 
+## Tabs of the Mac window
+
+- `web/tabs.js`: Play, Split and Tags (Andrea, 2026-12-28: separate from playing). Split and Tags first show a list to choose from.
+- Both editors can be open at once and go on working while hidden, so each has its own job counter (`recordJob`, `tagJob`), and
+  a late answer is dropped when something else was opened. Unsaved tags are never dropped without asking.
+
 ## Library
 
 - `Library.swift` reads the tags of each file once. Its cache is dropped when `Track` gets a new field, so the first scan

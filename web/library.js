@@ -113,7 +113,7 @@ function openMenu(from, x, y, items) {
 const songMenu = t => [
   ["Play next", () => act("enqueue", { ids: [t.id], next: true })], ["Add to queue", () => act("enqueue", { ids: [t.id] })],
   ...(t.of ? [["Go to album", () => openGroup("albums", t.of)]] : []), ...(t.owner.name ? [["Go to artist", () => openGroup("artists", t.owner)]] : []),
-  ["Split…", () => openSplit(t)], ["Tags…", () => openTags(t)], ["Show in Finder", () => api("reveal", { id: t.id }).catch(fail)]];
+  ["Open in Split", () => openSplit(t)], ["Open in Tags", () => openTags(t)], ["Show in Finder", () => api("reveal", { id: t.id }).catch(fail)]];
 
 // MARK: drawing
 
@@ -150,8 +150,7 @@ function drawGroup(kind, g) {
     el("h2", { textContent: g.name || "Unknown artist" }),
     kind === "albums" && g.single ? el("button", { className: "plain link", textContent: about, title: "Show this artist", onclick: () => openGroup("artists", g.tracks[0].owner) }) : el("div", { className: "dim", textContent: about }),
     el("div", { className: "dim", textContent: `${count(g.tracks.length, "song")}, ${total(g.tracks)}` }),
-    el("div", { className: "do" }, el("button", { className: "main", textContent: "Play", onclick: () => act("playList", { ids: ids() }) }), el("button", { textContent: "Add to queue", onclick: () => act("enqueue", { ids: ids() }) }),
-      ...(kind === "albums" && !phone ? [el("button", { textContent: "Tags…", onclick: () => openTags(g.tracks[0]) })] : []))))];
+    el("div", { className: "do" }, el("button", { className: "main", textContent: "Play", onclick: () => act("playList", { ids: ids() }) }), el("button", { textContent: "Add to queue", onclick: () => act("enqueue", { ids: ids() }) }))))];
   let left = LIMIT, disc = 0; const list = () => g.tracks, several = new Set(g.tracks.map(t => t.disc)).size > 1;
   const songs = (some, numbered) => { for (const t of some.slice(0, left)) { if (kind === "albums" && several && t.disc !== disc) out.push(el("h3", { textContent: `Disc ${disc = t.disc}` })); out.push(songRow(t, list, numbered)); } left = Math.max(0, left - some.length); };
   if (kind !== "artists") songs(g.tracks, kind === "albums");

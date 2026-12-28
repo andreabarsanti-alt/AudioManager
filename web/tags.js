@@ -1,6 +1,7 @@
 "use strict";
-// The tag editor (Mac window only): the files of one folder. Uses api, el, clock and tracks from app.js, recordFor from split.js.
+// The tag editor (Mac window only): the files of one folder. Uses api, el, clock and tracks from app.js, openRecord from split.js.
 let T = null;   // { files: [{ id, file, duration, problem, tags, was, on }], release, match, last }
+let tagJob = 0;
 const FIELDS = ["title", "artist", "album", "albumArtist", "year", "track"], SHARED = ["artist", "album", "albumArtist", "year"];
 const tagApi = (what, body = {}) => api("tags/" + what, body);
 const tagNote = (t, bad) => { $("tags-msg").textContent = t; $("tags-msg").classList.toggle("error", !!bad); };
@@ -9,9 +10,12 @@ const changes = f => Object.fromEntries(FIELDS.filter(k => f.tags[k].trim() !== 
 const changedFiles = () => T.files.filter(f => Object.keys(changes(f)).length);
 
 async function openTags(track) {
+  // Open already with something typed or being saved: as it was left.
+  if (T && (T.busy || changedFiles().length && T.files.some(f => f.id === track.id))) return setMode("tags");
+  if (T && !closeTags()) return;
   T = { files: [], release: null, match: {}, last: null };
   const mine = T;
-  $("tags").hidden = false; $("tags-name").textContent = track.folder; $("tag-rows").replaceChildren(); tagNote("Reading the tags…"); drawShared();
+  $("tags-pick").hidden = true; $("tags-edit").hidden = false; setMode("tags"); $("tags-name").textContent = track.folder; $("tag-rows").replaceChildren(); tagNote("Reading the tags…"); drawShared();
   try {
     const list = await tagApi("open", { id: track.id }); if (T !== mine) return;
     T.files = list.map(f => { const was = Object.fromEntries(FIELDS.map(k => [k, f.tags[k] || ""])); return { ...f, was, tags: { ...was } }; });
@@ -60,19 +64,19 @@ function fill(f) {
   Object.assign(f.tags, t ? { title: t.title, artist: t.artist, album: r.album, albumArtist: r.artist, year: r.year || f.tags.year, track: `${t.number}/${r.tracks.length}` } : f.was);
 }
 async function tagWork(what, body, busy) {
-  const mine = T, job = recordJob;
+  const mine = T, job = ++tagJob;
   let j = await tagApi(what, body);
   for (;;) {
-    if (T !== mine || job !== recordJob) return null;
+    if (T !== mine || job !== tagJob) return null;
     if (j.error) throw new Error(j.error);
     if (!["searching", "looking", "saving"].includes(j.step)) return j;
-    busy(j); await wait(250); if (T !== mine || job !== recordJob) return null; j = await tagApi("status");
+    busy(j); await wait(250); if (T !== mine || job !== tagJob) return null; j = await tagApi("status");
   }
 }
-const lockTags = on => { $("tag-rows").inert = on; document.querySelectorAll("#tags .tools button, #tags .tools input, #tags-back").forEach(b => b.disabled = on); if (!on && T) drawShared(); };
+const lockTags = on => { if (T) T.busy = on; $("tag-rows").inert = on; document.querySelectorAll("#tags .tools button, #tags .tools input, #tags-back").forEach(b => b.disabled = on); if (!on && T) drawShared(); };
 $("tags-record").onclick = () => openRecord({
   about: "titles, artist, album, year and track numbers", record: $("tag-album").value, artist: $("tag-albumArtist").value || $("tag-artist").value,
-  search: (names, busy) => tagWork("search", names, busy), stop: () => tagApi("stop"),
+  search: (names, busy) => tagWork("search", names, busy), stop: () => { tagJob++; return tagApi("stop"); },
   pick: async edition => {
     const mine = T, on = ticked(); lockTags(true);
     try {
@@ -106,4 +110,8 @@ $("tags-save").onclick = async () => {
   const undo = await writeTags(changedFiles().map(f => ({ id: f.id, tags: changes(f) })), n => `Tags saved in ${n} file${n === 1 ? "" : "s"}. The sound is unchanged.`);
   if (undo) $("tags-msg").append(" ", el("button", { textContent: "Undo", onclick: () => writeTags(undo, () => "The earlier tags are back.") }));
 };
-$("tags-back").onclick = () => { if (changedFiles().length && !confirm("Leave without saving the changes?")) return; recordJob++; tagApi("stop").catch(() => {}); $("tags").hidden = true; T = null; };
+function closeTags() {
+  if (changedFiles().length && !confirm(`Leave the tags of “${$("tags-name").textContent}” without saving the changes?`)) return false;
+  tagJob++; tagApi("stop").catch(() => {}); $("tags-edit").hidden = true; $("tags-pick").hidden = false; T = null; drawPickers(); return true;
+}
+$("tags-back").onclick = closeTags;

@@ -10,9 +10,11 @@ const here = () => state?.track?.id === S.id ? position() : S.from;
 const wholeView = () => { S.from = 0; S.span = S.duration; };
 
 async function openSplit(track) {
+  if (S?.id === track.id) return setMode("split");      // open already, as it was left
+  if (S) closeSplit();
   S = { id: track.id, title: track.title, songs: [], duration: 0 };
   const mine = S;
-  $("split").hidden = false; $("split-name").textContent = track.title; $("songs").replaceChildren(); lock(true);
+  $("split-pick").hidden = true; $("split-edit").hidden = false; setMode("split"); $("split-name").textContent = track.title; $("songs").replaceChildren(); lock(true);
   try {
     let j = await splitApi("open");
     while (j.step !== "ready") {
@@ -34,7 +36,8 @@ async function openSplit(track) {
 }
 function lock(on) { document.querySelectorAll("#split .tools button, #split .tools input, #split .tools select, #split-play").forEach(b => b.disabled = on); }
 async function detect() {
-  const songs = await splitApi("detect", { sensitivity: +$("sens").value, minSong: +$("min-song").value });
+  const mine = S, songs = await splitApi("detect", { sensitivity: +$("sens").value, minSong: +$("min-song").value });
+  if (S !== mine) return;       // another recording was opened
   songs.forEach((s, i) => s.title = S.songs[i]?.title || "");
   S.songs = songs; changed();
   message(songs.length === 1 ? "One continuous stretch found. Try More cuts, or split at the playhead." : `${songs.length} songs found. Check the cuts below.`);
@@ -217,8 +220,8 @@ function openRecord(use) {
   $("record-dlg").showModal(); $("r-record").focus();
 }
 $("record-btn").onclick = () => openRecord({ about: "titles, and the track lengths to place the cuts", artist: $("s-artist").value,
-  search: (names, busy) => recordWork(names, busy), stop: () => splitApi("stop"), pick: id => placeRecord(id, "") });
-$("record-dlg").addEventListener("close", () => { if ($("r-search").disabled) { recordJob++; recordFor.stop().catch(() => {}); } });
+  search: (names, busy) => recordWork(names, busy), stop: () => { recordJob++; return splitApi("stop"); }, pick: id => placeRecord(id, "") });
+$("record-dlg").addEventListener("close", () => { if ($("r-search").disabled) { recordFor.stop().catch(() => {}); } });
 $("record-form").onsubmit = async e => {
   e.preventDefault(); $("editions").replaceChildren(); $("r-search").disabled = true;
   try {
@@ -258,16 +261,18 @@ $("export").onclick = async () => {
       if (j.error) throw new Error(j.error);
       message(`Exporting… ${j.files.length} done`); await wait(300); if (S !== mine) return; j = await splitApi("status");
     }
+    if (S !== mine) return;
     message(`${j.files.length} songs saved in “${j.folder.split("/").pop()}”, next to the recording.`);
     $("split-msg").append(" ", el("button", { textContent: "Show in Finder", onclick: () => splitApi("show") }));
   } catch (e) { if (S === mine) message(e.message, true); }
   if (S === mine) lock(false);
 };
-$("split-back").onclick = () => {
+function closeSplit() {
   clearTimeout(saveTimer);
   splitApi("stop").catch(() => {});
   if (S.peaks) splitApi("save", body()).catch(fail);
-  $("split").hidden = true; S = null;
-};
+  $("split-edit").hidden = true; $("split-pick").hidden = false; S = null; drawPickers();
+}
+$("split-back").onclick = closeSplit;
 addEventListener("resize", draw);
 setInterval(() => { if (S?.peaks) { $("split-play").textContent = state?.playing && state.track?.id === S.id ? "Pause" : "Play"; if (!drag) draw(); } }, 200);

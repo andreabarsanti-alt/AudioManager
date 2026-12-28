@@ -55,7 +55,7 @@ function mark() {
   document.querySelectorAll("#queue .row").forEach(r => r.classList.toggle("now", +r.dataset.key === state?.key));
 }
 async function lists() {
-  if (state.libraryRev !== libraryRev) { const rev = state.libraryRev; tracks = await api("library"); libraryRev = rev; queueRev = -1; forgetCovers(); buildLibrary(); drawTracks(); }
+  if (state.libraryRev !== libraryRev) { const rev = state.libraryRev; tracks = await api("library"); libraryRev = rev; queueRev = -1; forgetCovers(); buildLibrary(); drawTracks(); if (!phone) drawPickers(); }
   if (state.queueRev !== queueRev) { const rev = state.queueRev; drawQueue(await api("queue")); queueRev = rev; }
   drawCount();
 }
@@ -134,4 +134,5 @@ if (phone) {
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 setInterval(tick, 250);
-(async function poll() { if (!document.hidden) await refresh(); setTimeout(poll, 1000); })();
+// Once the other scripts are there too.
+addEventListener("DOMContentLoaded", async function poll() { if (!document.hidden) await refresh(); setTimeout(poll, 1000); });

@@ -30,6 +30,7 @@ final class API: @unchecked Sendable {
     private static let pages = ["/": ("index.html", "text/html; charset=utf-8"), "/remote": ("remote.html", "text/html; charset=utf-8"),
                                 "/app.js": ("app.js", "text/javascript; charset=utf-8"), "/split.js": ("split.js", "text/javascript; charset=utf-8"),
                                 "/library.js": ("library.js", "text/javascript; charset=utf-8"),
+                                "/tabs.js": ("tabs.js", "text/javascript; charset=utf-8"),
                                 "/tags.js": ("tags.js", "text/javascript; charset=utf-8"),
                                 "/style.css": ("style.css", "text/css; charset=utf-8")]
 
