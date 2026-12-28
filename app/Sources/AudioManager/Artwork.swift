@@ -18,7 +18,7 @@ enum Artwork {
     }
 
     private static func embedded(_ url: URL) -> Data? {
-        if url.pathExtension.lowercased() == "flac" { return try? TagFile.flacPicture(url) }
+        if let l = try? TagFile.look(url), let c = l.cover { return c }
         final class Box: @unchecked Sendable { var data: Data? }
         let box = Box(), done = DispatchSemaphore(value: 0)
         Task.detached {
@@ -37,7 +37,12 @@ enum Artwork {
             .min { $0.path < $1.path }.flatMap { try? Data(contentsOf: $0) }
     }
 
-    private static func shrink(_ d: Data) -> Data? {
+    static func size(_ d: Data) -> (width: Int, height: Int) {
+        let p = CGImageSourceCreateWithData(d as CFData, nil).flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) as? [CFString: Any] }
+        return (p?[kCGImagePropertyPixelWidth] as? Int ?? 0, p?[kCGImagePropertyPixelHeight] as? Int ?? 0)
+    }
+
+    static func shrink(_ d: Data) -> Data? {
         let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 320,
                        kCGImageSourceCreateThumbnailWithTransform: true] as [CFString: Any]
         guard let s = CGImageSourceCreateWithData(d as CFData, nil), let i = CGImageSourceCreateThumbnailAtIndex(s, 0, options as CFDictionary) else { return nil }

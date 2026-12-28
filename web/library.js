@@ -84,14 +84,15 @@ function forgetCovers() { for (const c of covers.values()) c.then(u => u && URL.
 function loadCovers() {
   while (loading < 3 && waiting.length) {
     const box = waiting.shift(), id = box.dataset.art; if (!box.isConnected) continue;
-    if (!covers.has(id)) covers.set(id, fetch("/api/art/" + id, { headers: { "X-Key": key } }).then(async r => r.ok ? URL.createObjectURL(await r.blob()) : null).catch(() => null));
+    if (!covers.has(id)) covers.set(id, fetch("/api/" + id, { headers: { "X-Key": key } }).then(async r => r.ok ? URL.createObjectURL(await r.blob()) : null).catch(() => null));
     loading++;
     covers.get(id).then(u => { loading--; if (u) box.replaceChildren(el("img", { src: u, alt: "" })); loadCovers(); });
   }
 }
-function cover(name, id) {
+const cover = (name, id) => picture(name, "art/" + id);
+function picture(name, path) {
   const box = el("span", { className: "cover", ariaHidden: "true" });
-  box.dataset.letter = [...(name.trim() || "?")][0].toUpperCase(); box.dataset.art = id; nearScreen?.observe(box); return box;
+  box.dataset.letter = [...(name.trim() || "?")][0].toUpperCase(); box.dataset.art = path; nearScreen?.observe(box); return box;
 }
 
 // MARK: getting around
@@ -126,7 +127,7 @@ function openMenu(from, x, y, items) {
 const songMenu = t => [
   ["Play next", () => act("enqueue", { ids: [t.id], next: true })], ["Add to queue", () => act("enqueue", { ids: [t.id] })],
   ...(t.of ? [["Go to album", () => openGroup("albums", t.of)]] : []), ...(t.owner.name ? [["Go to artist", () => openGroup("artists", t.owner)]] : []),
-  ["Open in Split", () => openSplit(t)], ["Open in Tags", () => openTags(t)], ["Show in Finder", () => api("reveal", { id: t.id }).catch(fail)]];
+  ["Open in Tags", () => openTags(t)], ["Show in Finder", () => api("reveal", { id: t.id }).catch(fail)]];
 
 // MARK: drawing
 
@@ -157,7 +158,8 @@ const albumAbout = a => [a.artist || "Unknown artist", a.year].filter(Boolean).j
 const artistAbout = a => [a.albums.length ? count(a.albums.length, "album") : "", count(a.tracks.length, "song")].filter(Boolean).join(" · ");
 const tile = a => el("button", { className: "tile", title: a.name, onclick: () => openGroup("albums", a) }, albumCover(a), el("span", { className: "cut", textContent: a.name }), el("small", { className: "dim cut", textContent: albumAbout(a) }));
 
-function drawGroup(kind, g) {
+function drawGroup(at, g) {
+  const kind = at.kind;
   const about = { albums: () => albumAbout(g), artists: () => g.albums.length ? count(g.albums.length, "album") : "", folders: () => g.place }[kind]();
   const ids = () => g.tracks.map(t => t.id), out = [el("header", { className: "head" }, ...(kind === "albums" ? [albumCover(g)] : []), el("div", {},
     el("h2", { textContent: g.name || "Unknown artist" }),
@@ -171,13 +173,17 @@ function drawGroup(kind, g) {
     for (const a of g.albums) {
       if (!left) break;
       // Of a record by several artists, only this artist's songs.
-      out.push(el("button", { className: "part", title: "Show this album", onclick: () => openGroup("albums", a) }, albumCover(a), el("span", { className: "cut" }, el("strong", { textContent: a.name }), el("small", { className: "dim", textContent: [a.year, a.single ? "" : a.artist].filter(Boolean).join(" · ") }))));
-      songs(g.tracks.filter(t => t.of === a), true);
+      // Closed until clicked; what was opened stays so when coming back.
+      const mine = g.tracks.filter(t => t.of === a), open = at.open?.has(a.key) || false;
+      const part = el("button", { className: "part", ariaExpanded: String(open), onclick: () => { at.open ??= new Set(); if (!at.open.delete(a.key)) at.open.add(a.key); drawTracks(); [...document.querySelectorAll("#tracks .part")].find(b => b.dataset.album === a.key)?.focus({ preventScroll: true }); } },
+        albumCover(a), el("span", { className: "cut" }, el("strong", { textContent: a.name }), el("small", { className: "dim", textContent: [a.year, a.single ? "" : a.artist, count(mine.length, "song")].filter(Boolean).join(" · ") })), el("span", { className: "arrow dim", ariaHidden: "true", textContent: open ? "▾" : "▸" }));
+      part.dataset.album = a.key; out.push(part);
+      if (open) songs(mine, true);
     }
     const rest = g.tracks.filter(t => !t.of);
     if (rest.length && left) { if (g.albums.length) out.push(el("h3", { textContent: "Not in an album" })); songs(rest, false); }
   }
-  if (g.tracks.length > LIMIT) out.push(el("p", { className: "dim empty", textContent: `Only the first ${LIMIT} songs are listed. Play includes all of them.` }));
+  if (!left && g.tracks.length > LIMIT) out.push(el("p", { className: "dim empty", textContent: `Only the first ${LIMIT} songs are listed. Play includes all of them.` }));
   return out;
 }
 
@@ -188,7 +194,7 @@ function drawTracks() {
   $("back").hidden = !at;
   for (const b of $("views").querySelectorAll("[data-view]")) { b.classList.toggle("on", b.dataset.view === view); b.setAttribute("aria-pressed", b.dataset.view === view); }
   if (at) {
-    const g = groups[at.kind].get(at.key); shown = g.tracks; rows = drawGroup(at.kind, g); summary = count(shown.length, "song");
+    const g = groups[at.kind].get(at.key); shown = g.tracks; rows = drawGroup(at, g); summary = count(shown.length, "song");
   } else if (view === "songs") {
     shown = tracks.filter(fits); if (sort && ORDER[sort.by]) shown.sort(bySort(sort));
     const list = shown; rows = list.slice(0, LIMIT).map(t => songRow(t, () => list)); summary = count(shown.length, "song");

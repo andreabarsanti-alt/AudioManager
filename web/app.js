@@ -12,7 +12,7 @@ let seeking = false, changingVolume = false;
 
 async function api(path, body) {
   const r = await fetch("/api/" + path, { method: body ? "POST" : "GET", headers: { "X-Key": key },
-    body: body && JSON.stringify(body), signal: path === "folders/add" ? undefined : AbortSignal.timeout(8000) });
+    body: body && JSON.stringify(body), signal: ["folders/add", "split/add", "tags/cover/choose"].includes(path) ? undefined : AbortSignal.timeout(8000) });
   const j = await r.json();
   if (!r.ok) throw Object.assign(new Error(j.error), { status: r.status });
   return j;

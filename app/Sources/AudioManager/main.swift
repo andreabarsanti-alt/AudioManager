@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 import WebKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate {
@@ -17,6 +18,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate {
             let p = NSOpenPanel()
             p.canChooseDirectories = true; p.canChooseFiles = false
             p.message = "Choose a folder with audio files"; p.prompt = "Add"
+            return p.runModal() == .OK ? p.url?.path : nil
+        }
+        api.chooseRecordings = {
+            let p = NSOpenPanel()
+            p.canChooseDirectories = true; p.allowsMultipleSelection = true
+            p.allowedContentTypes = Library.extensions.compactMap { UTType(filenameExtension: $0) }
+            p.message = "Choose recordings to split, or a folder with them"; p.prompt = "Add"
+            return p.runModal() == .OK ? p.urls.map(\.path) : []
+        }
+        api.choosePicture = {
+            let p = NSOpenPanel()
+            p.allowedContentTypes = [.jpeg, .png]; p.message = "Choose a cover (JPEG or PNG)"; p.prompt = "Choose"
             return p.runModal() == .OK ? p.url?.path : nil
         }
         api.setUpData = { [weak self] in self?.chooseDataFolder() }

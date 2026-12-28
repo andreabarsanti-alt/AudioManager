@@ -1,14 +1,16 @@
+import CryptoKit
 import Foundation
 
-/// The tag editor: the files of one folder, a record's track list for them, and saving. One job at a time.
+/// The tag editor: the tags and covers of any files of the library, a record's track list for them, saving, and renaming.
+/// One job at a time.
 final class TagEditor: @unchecked Sendable {
-    struct File: Encodable { var id: String; var file: String; var duration: Double; var tags: TagFields; var problem: String? }
+    struct File: Encodable { var id: String; var file: String; var place: String; var folderId: String; var duration: Double; var tags: TagFields; var cover: String; var problem: String? }
     struct Release: Encodable {
         struct Track: Encodable { var title: String; var artist: String; var number: Int; var label: String; var seconds: Double? }
         var artist: String, album: String, year: String, tracks: [Track]
         var match: [String: Int]        // file → place in `tracks`
     }
-    struct Status: Encodable { var step = ""; var error: String?; var editions: [Edition]?; var release: Release?; var done = 0; var problems: [String] = [] }
+    struct Status: Encodable { var step = ""; var error: String?; var editions: [Edition]?; var release: Release?; var files: [File]?; var done = 0; var problems: [String] = [] }
 
     private let library: Library, splitter: Splitter
     private let lock = NSLock()
@@ -18,23 +20,58 @@ final class TagEditor: @unchecked Sendable {
     var status: Status { locked { now } }
     var saving: Bool { locked { now.step == "saving" } }
 
-    /// All the files next to this one.
-    func open(_ id: String) throws -> [File] {
-        guard let url = library.url(id) else { throw AppError("This file is no longer in the library.") }
-        let folder = url.deletingLastPathComponent().path
-        let near = library.all.filter { library.url($0.id)?.deletingLastPathComponent().path == folder }
-        guard near.count <= 500 else { throw AppError("This folder has more than 500 files. Move the ones to edit to their own folder.") }
-        return near.map { t in
-            do {
-                var f = try TagFile.read(library.url(t.id)!)
-                // Known by the player in some other way (an old-style tag).
-                if f.title == nil, t.title != (t.file as NSString).deletingPathExtension { f.title = t.title }
-                if f.artist == nil, !t.artist.isEmpty { f.artist = t.artist }
-                if f.album == nil, !t.album.isEmpty { f.album = t.album }
-                return File(id: t.id, file: t.file, duration: t.duration, tags: f)
-            } catch { return File(id: t.id, file: t.file, duration: t.duration, tags: TagFields(title: t.title, artist: t.artist, album: t.album), problem: error.localizedDescription) }
+    /// Reads the tags of these files, from anywhere in the library. The status has the result.
+    func open(_ ids: [String]) throws -> Status {
+        guard !ids.isEmpty else { throw AppError("There is nothing to open.") }
+        guard ids.count <= 5000 else { throw AppError("These are \(ids.count) files. Open at most 5000 at a time.") }
+        let mine = try start("reading"), known = Dictionary(library.all.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
+            var files: [File] = []
+            for id in ids {
+                guard locked({ job == mine }) else { return }
+                guard let url = library.url(id), let t = known[id] ?? library.track(id) else { continue }
+                files.append(autoreleasepool { read(t, url) })
+                if files.count % 50 == 0 { finish(mine, Status(step: "reading", done: files.count)) }
+            }
+            finish(mine, Status(step: "read", files: files, done: files.count))
         }
+        return status
     }
+    private func read(_ t: Track, _ url: URL) -> File {
+        var out = File(id: t.id, file: t.file, place: t.place, folderId: t.folderId, duration: t.duration, tags: TagFields(title: t.title, artist: t.artist, album: t.album), cover: "")
+        do {
+            let l = try TagFile.look(url); var f = l.tags
+            // Known by the player in some other way (an old-style tag).
+            if f.title == nil, t.title != (t.file as NSString).deletingPathExtension { f.title = t.title }
+            if f.artist == nil, !t.artist.isEmpty { f.artist = t.artist }
+            if f.album == nil, !t.album.isEmpty { f.album = t.album }
+            out.tags = f
+            if let c = l.cover { out.cover = Self.name(c); locked { coverFiles[out.cover] = t.id } }
+        } catch { out.problem = error.localizedDescription }
+        return out
+    }
+
+    // MARK: covers
+
+    /// Pictures go by a name made from their content, so the page can compare them and put an earlier one back.
+    private var pictures: [String: Data] = [:]      // chosen by the user, or replaced since the editor was opened
+    private var coverFiles: [String: String] = [:]  // a file that has it
+    private static func name(_ d: Data) -> String { SHA256.hash(data: d).prefix(12).map { String(format: "%02x", $0) }.joined() }
+
+    func addCover(_ url: URL) throws -> String {
+        let d = try Data(contentsOf: url)
+        guard TagFile.kind(d) != nil else { throw AppError("Choose a JPEG or PNG picture.") }
+        guard d.count <= 10 << 20 else { throw AppError("This picture is larger than 10 MB.") }
+        let n = Self.name(d); locked { pictures[n] = d }
+        return n
+    }
+    func cover(_ name: String) -> Data? {
+        if let d = locked({ pictures[name] }) { return d }
+        guard let url = locked({ coverFiles[name] }).flatMap(library.url), let d = try? TagFile.look(url).cover, Self.name(d) == name else { return nil }
+        return d
+    }
+    /// The page left the editor: nothing can be put back any more.
+    func close() { stop(); locked { if now.step != "saving" { pictures = [:]; coverFiles = [:] } } }
 
     private func start(_ step: String) throws -> Int {
         try locked {
@@ -61,6 +98,7 @@ final class TagEditor: @unchecked Sendable {
     struct Wanted: Decodable { struct File: Decodable { var id: String; var title: String; var track: String; var duration: Double }; var edition: String; var files: [File] }
     func edition(_ raw: Data) throws -> Status {
         let w = try JSONDecoder().decode(Wanted.self, from: raw)
+        guard w.files.count <= 300 else { throw AppError("Tick only the files of this record: these are \(w.files.count).") }
         return try lookUp("looking") {
             let r = try await Records.tracks(w.edition, cancelled: $0)
             let list = r.tracks.map { t in Release.Track(title: t.title, artist: t.artist, number: t.number, label: t.label, seconds: t.seconds) }
@@ -110,7 +148,8 @@ final class TagEditor: @unchecked Sendable {
         return (1...n).filter { $0 <= cols && row[$0] <= rows }.map { (row[$0] - 1, $0 - 1) }
     }
 
-    struct Change: Decodable { var id: String; var tags: TagFields }
+    /// `cover`: a picture's name, "" to remove it, nil to leave it.
+    struct Change: Decodable { var id: String; var tags: TagFields; var cover: String? }
     func save(_ raw: Data) throws -> Status {
         struct In: Decodable { var files: [Change] }
         let changes = try JSONDecoder().decode(In.self, from: raw).files
@@ -120,15 +159,27 @@ final class TagEditor: @unchecked Sendable {
             return (c, url)
         }
         guard !work.isEmpty else { throw AppError("There is nothing to save.") }
+        // Read now: the file they come from may be the first to change.
+        for n in Set(changes.compactMap(\.cover)) where !n.isEmpty {
+            guard let d = cover(n) else { throw AppError("The cover is no longer there. Choose it again.") }
+            locked { pictures[n] = d }
+        }
         let mine = try start("saving")
         DispatchQueue.global(qos: .userInitiated).async { [self] in
             var s = Status(step: "saving")
             for (c, url) in work {
-                do {
-                    guard !splitter.working(c.id) else { throw AppError("This recording is being split or listened to. Try again when that is done.") }
-                    try splitter.store.keepingCuts(c.id, url) { try TagFile.write(c.tags, to: url) }
-                    s.done += 1
-                } catch { s.problems.append("\(url.lastPathComponent): \(error.localizedDescription)") }
+                autoreleasepool {
+                    do {
+                        guard !splitter.working(c.id) else { throw AppError("This recording is being split or listened to. Try again when that is done.") }
+                        var picture: TagFile.Cover?
+                        if let n = c.cover {
+                            if let old = try TagFile.look(url).cover { locked { pictures[Self.name(old)] = old } }
+                            picture = n.isEmpty ? .remove : .set(locked { pictures[n]! })
+                        }
+                        try splitter.store.keepingCuts(c.id, url) { try TagFile.write(c.tags, cover: picture, to: url) }
+                        s.done += 1
+                    } catch { s.problems.append("\(url.lastPathComponent): \(error.localizedDescription)") }
+                }
                 finish(mine, s)
             }
             s.step = "saved"
@@ -136,5 +187,52 @@ final class TagEditor: @unchecked Sendable {
             library.rescan()
         }
         return status
+    }
+
+    // MARK: names of the files
+
+    /// Which file this is, whatever its name; nil when there is none.
+    private static func number(_ url: URL) -> [UInt64]? {
+        var s = stat()
+        return lstat(url.path, &s) == 0 ? [UInt64(bitPattern: Int64(s.st_dev)), UInt64(s.st_ino)] : nil
+    }
+    struct Renamed: Encodable { struct File: Encodable { var id: String; var now: String; var file: String }; var files: [File] = []; var problems: [String] = [] }
+    /// New names (without the extension) in the same folder. Another file is never replaced.
+    func rename(_ raw: Data) throws -> Renamed {
+        struct In: Decodable { struct File: Decodable { var id: String; var name: String }; var files: [File] }
+        var out = Renamed(), left: [(id: String, from: URL, to: URL)] = []
+        for f in try JSONDecoder().decode(In.self, from: raw).files {
+            guard let from = library.url(f.id) else { throw AppError("A file is no longer in the library.") }
+            var name = String(f.name.map { "/:\\\n\r\0".contains($0) ? "-" : $0 }).trimmingCharacters(in: .whitespaces)
+            while name.hasPrefix(".") { name.removeFirst() }
+            while name.utf8.count > 200 { name.removeLast() }
+            guard !name.isEmpty else { out.problems.append("\(from.lastPathComponent): the new name would be empty."); continue }
+            guard !splitter.working(f.id) else { out.problems.append("\(from.lastPathComponent): it is being split. Try again later."); continue }
+            let to = from.deletingLastPathComponent().appendingPathComponent(name + (from.pathExtension.isEmpty ? "" : "." + from.pathExtension))
+            if to.lastPathComponent != from.lastPathComponent { left.append((f.id, from, to)) }
+        }
+        _ = try start("renaming"); defer { stop() }
+        // A name in use may become free when its file is renamed first.
+        var moving = true
+        while moving {
+            moving = false
+            for x in left {
+                // RENAME_EXCL never replaces a file; only a change of capitals is one and the same file.
+                let there = Self.number(x.to), same = there != nil && there == Self.number(x.from)
+                var failed = renamex_np(x.from.path, x.to.path, same ? 0 : UInt32(RENAME_EXCL)) == 0 ? 0 : errno
+                // Some network disks don't know RENAME_EXCL: then looking first has to do.
+                if failed == ENOTSUP { failed = there != nil ? EEXIST : renamex_np(x.from.path, x.to.path, 0) == 0 ? 0 : errno }
+                guard failed == 0 else {
+                    if failed != EEXIST { out.problems.append("\(x.from.lastPathComponent): \(String(cString: strerror(failed)))"); left.removeAll { $0.id == x.id } }
+                    continue
+                }
+                let id = library.renamed(x.from, x.to)
+                locked { for (k, v) in coverFiles where v == x.id { coverFiles[k] = id } }
+                out.files.append(.init(id: x.id, now: id, file: x.to.lastPathComponent)); left.removeAll { $0.id == x.id }; moving = true
+            }
+        }
+        out.problems += left.map { "\($0.from.lastPathComponent): there already is a file called \($0.to.lastPathComponent)." }
+        if !out.files.isEmpty { library.rescan() }
+        return out
     }
 }

@@ -27,6 +27,8 @@ final class Library: @unchecked Sendable {
     private var tracks: [Track] = []
     private var paths: [String: String] = [:]
     private var cache: [String: Cached] = [:]
+    private var moved: [String: String] = [:]      // files renamed here: what still knows them by the old id finds them
+    let recordings = Recordings()
     private var scanning = false
     private var again = false
     private var rev = 0
@@ -45,8 +47,31 @@ final class Library: @unchecked Sendable {
     }
     var all: [Track] { locked { tracks } }
     var status: (rev: Int, scanning: Bool) { locked { (rev, scanning) } }
-    func url(_ id: String) -> URL? { locked { paths[id] }.map { URL(fileURLWithPath: $0) } }
-    func track(_ id: String) -> Track? { locked { tracks.first { $0.id == id } } }
+    /// Recordings added to the Split tab can be played too, without being in the library.
+    func url(_ id: String) -> URL? { locked { paths[now(id)] }.map { URL(fileURLWithPath: $0) } ?? recordings.url(locked { now(id) }) }
+    func track(_ id: String) -> Track? { locked { let id = now(id); return tracks.first { $0.id == id } } ?? recordings.track(locked { now(id) }) }
+    /// Only what was added to the Split tab.
+    func recording(_ id: String) -> URL? { recordings.url(locked { now(id) }) }
+    private func now(_ id: String) -> String {
+        var id = id, hops = 0
+        while paths[id] == nil, let next = moved[id], hops < 20 { id = next; hops += 1 }
+        return id
+    }
+    /// After renaming a file: the next scan would find it, but its new name counts from now on. Returns its new id.
+    func renamed(_ old: URL, _ new: URL) -> String {
+        let a = shortHash(old.path), b = shortHash(new.path)
+        locked {
+            moved[a] = b; moved[b] = nil
+            guard paths.removeValue(forKey: a) != nil else { return }
+            paths[b] = new.path; rev += 1
+            if let i = tracks.firstIndex(where: { $0.id == a }) {
+                if tracks[i].title == old.deletingPathExtension().lastPathComponent { tracks[i].title = new.deletingPathExtension().lastPathComponent }
+                tracks[i].id = b; tracks[i].file = new.lastPathComponent
+            }
+        }
+        recordings.renamed(old.path, new.path)
+        return b
+    }
 
     func add(_ path: String) {
         if !folders.contains(path) { folders.append(path) }
@@ -69,7 +94,7 @@ final class Library: @unchecked Sendable {
         }
     }
 
-    private static func files(in folder: String) -> [URL] {
+    static func files(in folder: String) -> [URL] {
         let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
         guard let e = FileManager.default.enumerator(at: URL(fileURLWithPath: folder), includingPropertiesForKeys: keys,
                                                      options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
@@ -108,7 +133,7 @@ final class Library: @unchecked Sendable {
         }
     }
 
-    private static func read(_ url: URL, id: String) async -> Track {
+    static func read(_ url: URL, id: String) async -> Track {
         var t = Track(id: id, title: url.deletingPathExtension().lastPathComponent, artist: "", album: "", albumArtist: "", year: "", track: 0, disc: 0, duration: 0,
                       folder: url.deletingLastPathComponent().lastPathComponent, folderId: shortHash(url.deletingLastPathComponent().path), place: "", file: url.lastPathComponent)
         let asset = AVURLAsset(url: url)

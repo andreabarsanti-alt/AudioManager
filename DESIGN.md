@@ -13,6 +13,8 @@ How AudioManager works and why. Files are in `app/Sources/AudioManager/` unless 
 ## Tabs of the Mac window
 
 - `web/tabs.js`: Play, Split and Tags (Andrea, 2026-12-28: separate from playing). Split and Tags first show a list to choose from.
+- Split works only on recordings added by hand (Andrea, 2026-12-28: not on the library). `Recordings.swift` keeps their paths in the
+  preferences. They can be played, so `Library.url` and `track` also find them, but `Library.all` never has them.
 - Both editors can be open at once and go on working while hidden, so each has its own job counter (`recordJob`, `tagJob`), and
   a late answer is dropped when something else was opened. Unsaved tags are never dropped without asking.
 
@@ -72,6 +74,14 @@ How AudioManager works and why. Files are in `app/Sources/AudioManager/` unless 
   free space where it was.
 - `DataFolder.keepingCuts`: new tags change the key a recording is known by, so its cuts are filed under the new key too.
   The old ones stay, for copies of the recording on other Macs.
+- Comments and pictures: only the comment without a description (or ffmpeg's `TXXX` one) and the front cover (or else the first
+  picture) are shown and changed. The others belong to programs or to the user, and stay.
+- Covers go between page and app by a name made from their content. Replaced ones are kept in memory until the editor closes, so
+  they can be put back exactly.
+- `web/tags.js`: every change goes through `edit`, which makes undo work for all. Tools are entries of `TOOLS`: questions and a
+  function from a file to its new values; preview and undo come with that. They work on ticked files the filter shows.
+- Renaming never replaces a file (`RENAME_EXCL`). A file's id comes from its path, so `Library.renamed` keeps the earlier id
+  working: for the queue, the Split tab and the editor.
 - `TagEditor.match` pairs files and tracks by title, length (±5%) and number, for the best total. The user checks it.
 - The search dialog is shared with vinyl records: `openRecord` in `web/split.js`. The editor is `web/tags.js`.
 

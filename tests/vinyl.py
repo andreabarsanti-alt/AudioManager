@@ -46,6 +46,7 @@ try:
     p.stdout.readline()
     while (s:=call("state"))["scanning"] or not s["libraryRev"]: time.sleep(.1)
     L={t["file"]:t["id"] for t in call("library")}
+    call("split/add",{"paths":[W+"/in"]})
     for f in ("both","sideB"):
         i=L[f+".wav"]; ok(f+" measured",job("open",id=i)["step"]=="ready")
         if f=="both":

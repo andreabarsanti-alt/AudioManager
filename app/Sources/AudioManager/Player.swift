@@ -169,7 +169,7 @@ final class Player: NSObject, AVAudioPlayerDelegate {
     struct QueueEntry: Encodable { var key: Int; var track: Track }
     var queueEntries: [QueueEntry] {
         let byId = Dictionary(library.all.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        return queue.compactMap { i in byId[i.id].map { QueueEntry(key: i.key, track: $0) } }
+        return queue.compactMap { i in (byId[i.id] ?? library.track(i.id)).map { QueueEntry(key: i.key, track: $0) } }
     }
 
     /// Now Playing in Control Center, and the keyboard's media keys.

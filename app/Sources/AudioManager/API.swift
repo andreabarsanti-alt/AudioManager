@@ -15,6 +15,8 @@ final class API: @unchecked Sendable {
     var installUpdate: ((UpdateInfo) -> Void)?
     var setUpData: (() -> Void)?
     var chooseFolder: (() -> String?)?
+    var chooseRecordings: (() -> [String])?
+    var choosePicture: (() -> String?)?
 
     init(library: Library, player: Player, webDir: URL) {
         self.library = library; self.player = player; self.webDir = webDir
@@ -59,6 +61,9 @@ final class API: @unchecked Sendable {
             }
             guard isWindow else { return .error(403, "Only on the Mac") }
             switch (r.method, r.path) {
+            case ("GET", let p) where p.hasPrefix("/api/tags/cover/"):
+                guard let d = tagEditor.cover(String(p.dropFirst(16))).flatMap(Artwork.shrink) else { return .error(404, "No cover") }
+                return Response(type: "image/jpeg", body: d)
             case ("GET", "/api/folders"): return try json(folders())
             case ("POST", "/api/folders/add"):
                 if let p = dialog({ self.chooseFolder?() }) { library.add(p) }
@@ -75,7 +80,7 @@ final class API: @unchecked Sendable {
                 // The first time: pick or clone the data folder.
                 if !splitter.store.attached { dialog { self.setUpData?() } }
                 guard splitter.store.attached else { return try json(["message": ""]) }
-                for t in library.all { if let u = library.url(t.id) { splitter.store.adopt(t.id, u) } }
+                for id in library.all.map(\.id) + library.recordings.list().map(\.id) { if let u = library.url(id) { splitter.store.adopt(id, u) } }
                 return try json(["message": splitter.store.sync()])
             case ("GET", "/api/update"): return try json(update)
             case ("POST", "/api/update/install"):
@@ -126,7 +131,13 @@ final class API: @unchecked Sendable {
 
     private func tags(_ what: String, _ b: [String: Any], _ raw: Data) throws -> Response {
         switch what {
-        case "open": return try json(tagEditor.open(b["id"] as? String ?? ""))
+        case "open": return try json(tagEditor.open(b["ids"] as? [String] ?? []))
+        case "close": tagEditor.close(); return try json(["ok": true])
+        case "rename": return try json(tagEditor.rename(raw))
+        case "cover/choose":
+            // A path only comes from tests; people get a panel.
+            guard let p = b["path"] as? String ?? dialog({ self.choosePicture?() }) else { return try json(["cover": ""]) }
+            return try json(["cover": tagEditor.addCover(URL(fileURLWithPath: p))])
         case "status": return try json(tagEditor.status)
         case "search": return try json(tagEditor.search(artist: b["artist"] as? String ?? "", record: b["record"] as? String ?? ""))
         case "edition": return try json(tagEditor.edition(raw))
@@ -137,7 +148,18 @@ final class API: @unchecked Sendable {
     }
 
     private func split(_ what: String, _ b: [String: Any], _ raw: Data) throws -> Response {
-        guard let id = b["id"] as? String, let url = library.url(id) else { throw AppError("This file is no longer in the library.") }
+        switch what {
+        case "list": return try json(library.recordings.list())
+        case "add":
+            let paths = b["paths"] as? [String] ?? dialog({ self.chooseRecordings?() ?? [] })
+            if !paths.isEmpty { try library.recordings.add(paths) }
+            return try json(library.recordings.list())
+        case "remove":
+            if let id = b["id"] as? String { splitter.stop(id); library.recordings.remove(id) }
+            return try json(library.recordings.list())
+        default: break
+        }
+        guard let id = b["id"] as? String, let url = library.recording(id) else { throw AppError("This recording is not in the list. Add it again.") }
         switch what {
         case "open": return try json(splitter.open(id, url))
         case "status": return try json(splitter.status(id))

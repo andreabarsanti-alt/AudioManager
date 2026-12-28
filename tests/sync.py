@@ -14,7 +14,7 @@ class Mac:
         os.makedirs(f"{T}/music{n}/{name}"); shutil.copy(W+"/Concerts/loud.mp3",f"{T}/music{n}/{name}/{name}.mp3"); s.folder=f"{T}/music{n}"
         s.p=subprocess.Popen([APP,"--headless","--mute","--port",str(port),"--folder",s.folder,"--data",s.d,"--window-key","win"],stdout=subprocess.PIPE,text=True); s.p.stdout.readline()
         while (q:=s.call("state"))["scanning"] or not q["libraryRev"]: time.sleep(.1)
-        s.id=s.call("library")[0]["id"]; s.open()
+        s.id=s.call("library")[0]["id"]; s.call("split/add",{"paths":[s.folder]}); s.open()
     def call(s,x,b=None):
         try: return json.load(urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{s.port}/api/"+x,data=None if b is None else json.dumps(b).encode(),headers={"X-Key":"win"}),timeout=40))
         except urllib.error.HTTPError as e: return json.load(e)

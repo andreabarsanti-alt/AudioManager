@@ -10,7 +10,7 @@ bad=1
 try:
     p.stdout.readline()
     while (s:=call("state"))["scanning"] or not s["libraryRev"]: time.sleep(.1)
-    t=[t for t in call("library") if t["file"].endswith("qta")][0]; i=t["id"]; print(arch,t["title"],round(t["duration"]))
+    t=[t for t in call("library") if t["file"].endswith("qta")][0]; i=t["id"]; call("split/add",{"paths":[F]}); print(arch,t["title"],round(t["duration"]))
     call("player",{"action":"playList","ids":[i]}); call("player",{"action":"seek","value":t["duration"]/2}); time.sleep(.6); s=call("state"); print(arch,"plays",s["playing"],round(s["position"]),s.get("error"))
     t0=time.time(); call("split/open",{"id":i}); print(arch,"measure",wait(i,"ready").get("error"),round(time.time()-t0,1),"s"); g=call("split/detect",{"id":i,"sensitivity":.5,"minSong":60})
     print(arch,len(g),"songs:",[f"{int(q['start']//60)}:{int(q['start']%60):02d} ({(q['end']-q['start'])/60:.1f}m)" for q in g])

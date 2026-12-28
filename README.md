@@ -18,8 +18,8 @@ The window has three tabs: **Play**, **Split** and **Tags**. Each keeps what is 
 - The library shows **Albums** (cover, name, artist and year), **Artists**, **Songs** and **Folders**, on the Mac and on the
   phone. It opens where you left it. **Sort by** puts albums in order of name, artist or year, and on the phone also songs;
   in Songs on the Mac, click a column's name instead. What has no year comes last.
-- **More** on a song, or a right-click, has Play next, Add to queue, Go to album, Go to artist, Open in Split,
-  Open in Tags and Show in Finder.
+- **More** on a song, or a right-click, has Play next, Add to queue, Go to album, Go to artist, Open in Tags
+  and Show in Finder. An artist's albums are closed until you click them.
 - Covers come from the files, or from a `cover.jpg`, `folder.jpg`, `front.jpg` or `album.jpg` (or .png) next to them. Artist, album and year come from
   the tags: if an album is in pieces, give all its songs the same album artist in **Tags**.
 - Queue, shuffle, repeat, media keys. Closing the window keeps the music and the phone remote going; Quit ends them.
@@ -29,7 +29,8 @@ The window has three tabs: **Play**, **Split** and **Tags**. Each keeps what is 
 
 ## Splitting
 
-In the **Split** tab, choose a recording (the longest come first). The app finds the songs by listening for applause,
+In the **Split** tab, add recordings with **Add recordings…**: files from anywhere, or a folder of them. Nothing from the
+library is there by itself. Removing one from the list keeps the file and its cuts. Click one, and the app finds the songs by listening for applause,
 speech and quiet pauses. Drag the edges in the waveform, split, join, name the songs or paste a setlist, then **Export
 songs**. They go to a new folder next to the recording, "<recording> - songs"; nothing is overwritten.
 
@@ -63,14 +64,21 @@ songs**. They go to a new folder next to the recording, "<recording> - songs"; n
 
 ## Tags
 
-In the **Tags** tab, choose an album. It opens the files of its folder, with those of the album ticked:
+In the **Tags** tab, tick any albums, artists, folders or songs and press **Edit**, or click one to open it. You can also list
+only what lacks a title, artist, album, year or number. Up to 5000 files open at once, in a table:
 
-- Change title, artist and track number in the list. The fields above it change artist, album, album artist and year in
-  all the ticked files.
+- **One file:** click a cell and type. Return goes down, Tab goes right. Text pasted from a spreadsheet or a track list fills
+  the cells below and beside.
+- **Many files:** what you type on the left goes to all the ticked files; so does the cover. Shift-click ticks a range, and the
+  filter hides what the tools should leave alone. A right-click copies a cell or a cover to the ticked files.
+- **Fields:** title, artist, album, album artist, year, genre, track and disc number, composer, comment, and the cover.
+- **Tools**, each showing what it would change first: Number tracks, Find and replace (also with regular expressions),
+  Capitals and spaces, Copy a field, Tags from file names, and Rename files.
 - **Find on MusicBrainz…** looks up a record, vinyl editions first, and matches the ticked files to its tracks by title,
   length and number. Check the matches, or pick others in the list.
-- Nothing is written until **Save**. The sound stays exactly the same, and so do pictures and all other tags. **Undo**,
-  next to the message after saving, puts the earlier tags back.
+- **Undo** and **Redo** go through all your changes. No tag is written until **Save**. The sound stays exactly the same, and so do
+  other pictures and all other tags. **Put the earlier tags back**, next to the message after saving, does just that.
+- Renaming happens at once, never replaces another file, and can be put back too.
 - For MP3, M4A/M4B, WAV, AIFF and FLAC. Not for QTA, CAF and AAC files.
 
 ## Sync between Macs

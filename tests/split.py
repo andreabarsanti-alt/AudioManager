@@ -21,7 +21,8 @@ def lib():
         time.sleep(.1)
     return call("/api/library")[1]
 try:
-    p.stdout.readline(); L={t["file"]:t["id"] for t in lib()}; truth=json.load(open(A+"/truth.json")); before={f:md(F+"/"+f) for f in L}
+    p.stdout.readline(); R=lib(); L={t["file"]:t["id"] for t in R}; ok("nothing to split by itself",call("/api/split/list",{})[1]==[] and call("/api/split/open",{"id":L["loud.mp3"]})[0]==400)
+    r=call("/api/split/add",{"paths":[F]})[1]; ok("added by hand",{q["id"]:q["track"]["file"] for q in r}=={v:k for k,v in L.items()},r); truth=json.load(open(A+"/truth.json")); before={f:md(F+"/"+f) for f in L}
     for f,key in [("loud.mp3","loud"),("quiet-talk.m4a","talk"),("talk24.wav","talk"),("mono.aiff","loud"),("solid.flac",None)]:
         i=L[f]; t0=time.time(); call("/api/split/open",{"id":i})
         while (s:=call("/api/split/status",{"id":i})[1])["step"]!="ready" and time.time()-t0<60 and not s.get("error"): time.sleep(.1)
@@ -78,6 +79,15 @@ try:
     ok("between the fades the sound is the original's",len(x)==len(y)>400000 and d<1e-5,(len(x),len(y),d))
     ok("fades remembered",call("/api/split/data",{"id":L["solid.flac"]})[1]["saved"].get("fadeOut")==4)
     ok("bad fade refused",call("/api/split/export",{"id":L["solid.flac"],"songs":[{"start":5,"end":20,"title":"","include":True}],"artist":"","album":"","fadeIn":-1})[0]==400)
+    os.makedirs(W+"/elsewhere"); shutil.copy(F+"/solid.flac",W+"/elsewhere/far.flac"); r=call("/api/split/add",{"paths":[W+"/elsewhere/far.flac"]})[1]; k=r[0]["id"]
+    ok("a file outside the library, first in the list",len(r)==6 and r[0]["track"]["file"]=="far.flac" and k not in [t["id"] for t in lib()],r[:1])
+    call("/api/player",{"action":"playList","ids":[k]}); time.sleep(.4); s=call("/api/state")[1]; q=call("/api/queue")[1]; ok("it plays",s["playing"] and s["track"]["file"]=="far.flac" and len(q)==1,(s,q)); call("/api/player",{"action":"clear"})
+    call("/api/split/open",{"id":k}); e=time.time()+60
+    while (s:=call("/api/split/status",{"id":k})[1])["step"]!="ready" and time.time()<e: time.sleep(.1)
+    ok("same recording, its cuts come along",((call("/api/split/data",{"id":k})[1].get("saved") or {}).get("songs") or [{}])[0].get("start")==5)
+    ok("not twice, not other files",len(call("/api/split/add",{"paths":[W+"/elsewhere/far.flac"]})[1])==6 and call("/api/split/add",{"paths":[A+"/truth.json"]})[0]==400)
+    os.rename(W+"/elsewhere/far.flac",W+"/elsewhere/x.flac"); r=call("/api/split/list",{})[1]; ok("missing file stays listed",len(r)==6 and "track" not in r[0],r[0])
+    r=call("/api/split/remove",{"id":k})[1]; ok("taken off the list, file kept",len(r)==5 and os.path.exists(W+"/elsewhere/x.flac")); ok("phone can't add",call("/api/split/add",{"paths":[F]},"pho")[0]==403)
     ok("phone can't split",call("/api/split/export",{"id":i},"pho")[0]==403)
     ok("bad times refused",call("/api/split/export",{"id":i,"songs":[{"start":5,"end":2,"title":"","include":True}],"artist":"","album":""})[0]==400)
 finally: p.terminate(); p.wait(5)

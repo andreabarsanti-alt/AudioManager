@@ -38,36 +38,63 @@ def lib():
     time.sleep(.1); e=time.time()+20
     while ((s:=call("state"))["scanning"] or not s["libraryRev"]) and time.time()<e: time.sleep(.05)
     return {t["file"]:t for t in call("library")}
+def wait2(i):
+    e=time.time()+20
+    while call("split/status",{"id":i}).get("step")!="ready" and time.time()<e: time.sleep(.05)
+    return (call("split/data",{"id":i}).get("saved") or {}).get("songs")
+def look(): return {x["file"]:x for x in wait(call("tags/open",{"ids":[t["id"] for t in T.values()]}),"reading")["files"]}
 def sound(f): return subprocess.run(["ffmpeg","-v","error","-nostdin","-i",f,"-map","0:a","-f","md5","-"],capture_output=True,text=True).stdout
 def packets(f): return subprocess.run(["ffmpeg","-v","error","-nostdin","-i",f,"-map","0:a","-c","copy","-f","md5","-"],capture_output=True,text=True).stdout
 def probe(f):
     j=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_format","-show_streams","-of","json",f])); g={k.lower():v for k,v in j["format"].get("tags",{}).items()}
     return g,any(s["codec_type"]=="video" for s in j["streams"])
 try:
-    p.stdout.readline(); T=lib(); names=[n for n in T if n[0]!="x"]; opened={x["file"]:x for x in call("tags/open",{"id":T["v3.mp3"]["id"]})}
-    ok("one folder at a time",set(opened)==set(names),opened.keys()); good=[n for n in names if not n.startswith("broken") and n!="a.caf"]
-    want={"title":"Old","artist":"Òld Band","album":"Old LP","track":"3/9"}
+    p.stdout.readline(); T=lib(); names=[n for n in T if n[0]!="x"]; opened=look()
+    ok("files of several folders",set(opened)==set(T),opened.keys()); good=[n for n in names if not n.startswith("broken") and n!="a.caf"]
+    want={"title":"Old","artist":"Òld Band","album":"Old LP","track":"3/9","genre":"Rock","comment":"keep me"}
     for n in ("v3.mp3","v4.mp3","end.m4a","start.m4a","a.flac","a.wav","a.aiff"): ok("reads "+n,all(opened[n]["tags"].get(k)==v or n=="a.wav" and k=="track" for k,v in want.items()),opened[n])
     ok("reads old tags",opened["v2.mp3"]["tags"].get("title")=="Old" and opened["unsync.mp3"]["tags"].get("title")=="Old",(opened["v2.mp3"],opened["unsync.mp3"]))
     ok("says what it can't change",all(opened[n].get("problem") for n in names if n not in good) and not any(opened[n].get("problem") for n in good),opened)
-    before={n:(sound(F+"/"+n),packets(F+"/"+n),probe(F+"/"+n)) for n in good}; i=T["a.wav"]["id"]
+    before={n:(sound(F+"/"+n),packets(F+"/"+n),probe(F+"/"+n)) for n in good}; i=T["a.wav"]["id"]; call("split/add",{"paths":[F+"/a.wav"]})
     call("split/open",{"id":i}); call("split/save",{"id":i,"songs":[{"start":1,"end":9,"title":"Cut","include":True}],"artist":"","album":""})
     before["unsync.mp3"][2][0].update(genre="Rock",**{"id3v2_priv.x":"\\xff\\x00\\xff\\xe0"})   # as written above: ffprobe misreads this kind of tag
     new={"title":"Più nuovo – 新","artist":"Nuova","album":"Disco","albumArtist":"Vari","year":"1977","track":"7/11"}
     s=save([{"id":T[n]["id"],"tags":new} for n in good]); ok("saves",s["step"]=="saved" and s["done"]==len(good) and not s["problems"],s)
-    T2=lib(); again={x["file"]:x["tags"] for x in call("tags/open",{"id":T["v3.mp3"]["id"]})}
+    T2=lib(); again={k:x["tags"] for k,x in look().items()}
     for n in good:
         g,pic=probe(F+"/"+n); a=before[n]
-        ok(n+" sound identical",a[0] and a[0]==sound(F+"/"+n) and a[1]==packets(F+"/"+n)); ok(n+" reads back",again[n]==new,again[n])
+        ok(n+" sound identical",a[0] and a[0]==sound(F+"/"+n) and a[1]==packets(F+"/"+n)); ok(n+" reads back",{k:v for k,v in again[n].items() if k not in("genre","comment")}==new,again[n])
         ok(n+" for other programs",g.get("title")==new["title"] and g.get("artist")=="Nuova" and g.get("album")=="Disco" and g.get("track","").split("/")[0]=="7" and "1977" in (g.get("date"),g.get("tyer")),g)
         ok(n+" keeps the rest",pic==a[2][1] and all(g.get(k)==a[2][0].get(k) for k in ("genre","comment","id3v2_priv.x")),(g,a[2]))
         ok(n+" in the library",T2[n]["title"]==new["title"] and T2[n]["album"]=="Disco",T2[n])
     ok("cuts follow the file",len((call("split/data",{"id":i}).get("saved") or {}).get("songs",[]))==1,call("split/data",{"id":i}).get("saved"))
-    save([{"id":T[n]["id"],"tags":{"album":"","title":"Short"}} for n in good]); again={x["file"]:x["tags"] for x in call("tags/open",{"id":T["v3.mp3"]["id"]})}
-    ok("again: one emptied, others left",all(again[n]=={k:v for k,v in {**new,"title":"Short"}.items() if k!="album"} for n in good),again); ok("sound still identical",all(before[n][0]==sound(F+"/"+n) for n in good))
+    save([{"id":T[n]["id"],"tags":{"album":"","title":"Short"}} for n in good]); again={k:x["tags"] for k,x in look().items()}
+    ok("again: one emptied, others left",all({k:v for k,v in again[n].items() if k not in("genre","comment")}=={k:v for k,v in {**new,"title":"Short"}.items() if k!="album"} for n in good),again); ok("sound still identical",all(before[n][0]==sound(F+"/"+n) for n in good))
+    # More fields, and covers: a new one everywhere, then the earlier ones back.
+    more={"disc":"2/3","genre":"Prog – Italiano","composer":"Bach, J. S.","comment":"due\nrighe – è"}; ff("-f","lavfi","-i","color=blue:s=300x300:d=1","-frames:v","1",W+"/new.jpg"); ff("-f","lavfi","-i","color=green:s=40x40:d=1","-frames:v","1",W+"/new.png")
+    was=look(); ok("reads covers",all((was[n]["cover"]!="")==before[n][2][1] for n in good),{n:was[n]["cover"] for n in good})
+    def art(f): return subprocess.run(["ffmpeg","-v","error","-nostdin","-i",f,"-map","0:v","-c","copy","-f","image2pipe","-"],capture_output=True).stdout
+    first={n:art(F+"/"+n) for n in good}
+    c=call("tags/cover/choose",{"path":W+"/new.jpg"})["cover"]; g=call("tags/cover/choose",{"path":W+"/new.png"})["cover"]; ok("only pictures",call("tags/cover/choose",{"path":F+"/a.wav"}).get("code")==400)
+    s=save([{"id":T[n]["id"],"tags":more,"cover":c} for n in good]); ok("saves more fields and a cover",s["step"]=="saved" and s["done"]==len(good) and not s["problems"],s); full=look()
+    for n in good:
+        ok(n+" more fields",all(full[n]["tags"].get(k)==v for k,v in more.items()) and full[n]["tags"].get("title")=="Short" and full[n]["cover"]==c,full[n]); q,pic=probe(F+"/"+n)
+        ok(n+" more, for other programs",q.get("genre")==more["genre"] and (n in("a.wav","bare.wav","v2.mp3") or q.get("composer")==more["composer"] and q.get("disc","").split("/")[0]=="2") and (n.endswith("wav") or art(F+"/"+n)==open(W+"/new.jpg","rb").read()),(q,len(art(F+"/"+n))))
+        ok(n+" sound identical again",before[n][0]==sound(F+"/"+n) and before[n][1]==packets(F+"/"+n))
+    s=save([{"id":T[n]["id"],"tags":{},"cover":was[n]["cover"]} for n in good]); back=look(); ok("earlier covers put back",not s["problems"] and all(back[n]["cover"]==was[n]["cover"] and (not was[n]["cover"] or n.endswith("wav") or first[n] and art(F+"/"+n)==first[n]) for n in good),(s,{n:(back[n]["cover"],was[n]["cover"]) for n in good}))
+    save([{"id":T[n]["id"],"tags":{},"cover":g} for n in good]); x=look(); ok("PNG covers",all(x[n]["cover"]==g for n in good)); save([{"id":T[n]["id"],"tags":{},"cover":""} for n in good]); x=look(); ok("covers removed, the rest stays",all(x[n]["cover"]=="" and x[n]["tags"]==full[n]["tags"] for n in good),x); ok("and the sound",all(before[n][0]==sound(F+"/"+n) for n in good))
+    call("tags/close",{}); ok("closed: no more earlier covers",call("tags/save",{"files":[{"id":T["a.flac"]["id"],"tags":{},"cover":was["a.flac"]["cover"]}]}).get("code")==400)
+    # New names: never over another file, also when two files swap names.
+    h={n:open(F+"/"+n,"rb").read() for n in ("v3.mp3","v4.mp3","v2.mp3","bare.mp3")}; r=lambda **k:call("tags/rename",{"files":[{"id":T[a.replace("_",".")]["id"],"name":b} for a,b in k.items()]})
+    s=r(v3_mp3="v4"); ok("never replaces a file",len(s["problems"])==1 and not s["files"] and open(F+"/v4.mp3","rb").read()==h["v4.mp3"],s)
+    s=r(v3_mp3="v4",v4_mp3="Più: nuovo/è"); ok("one makes room for the other",len(s["files"])==2 and open(F+"/v4.mp3","rb").read()==h["v3.mp3"] and open(F+"/Più- nuovo-è.mp3","rb").read()==h["v4.mp3"],s)
+    s=r(v2_mp3="V2"); ok("only capitals",s["files"] and "V2.mp3" in os.listdir(F) and open(F+"/V2.mp3","rb").read()==h["v2.mp3"],s); s=r(bare_mp3="..."); ok("empty name refused",len(s["problems"])==1 and os.path.exists(F+"/bare.mp3"),s)
+    call("player",{"action":"playList","ids":[T["a.flac"]["id"]]}); r(a_flac="a due"); s=call("state"); ok("playing goes on under the new name",s["playing"] and s["track"]["file"]=="a due.flac" and len(call("queue"))==1,s); call("player",{"action":"clear"})
+    ok("known by the earlier id too",save([{"id":T["a.flac"]["id"],"tags":{"title":"Due"}}]).get("done")==1 and lib()["a due.flac"]["title"]=="Due"); call("tags/rename",{"files":[{"id":T["a.flac"]["id"],"name":"a"}]}); lib()
+    r2=[x["track"]["file"] for x in call("split/list",{})]; call("tags/rename",{"files":[{"id":i,"name":"b"}]}); ok("the Split list follows",r2==["a.wav"] and [x["track"]["file"] for x in call("split/list",{})]==["b.wav"],call("split/list",{})); ok("cuts too",os.path.exists(F+"/b.wav") and len((call("split/open",{"id":i}) and wait2(i)) or [])==1)
     ok("nothing left behind",not [f for f in os.listdir(F) if f.startswith(".")],os.listdir(F))
     h=open(F+"/broken.m4a","rb").read(); s=save([{"id":T["broken.m4a"]["id"],"tags":new}]); ok("damaged file refused, untouched",len(s.get("problems",[]))==1 and h==open(F+"/broken.m4a","rb").read(),s)
-    ok("bad values refused",all(call("tags/save",{"files":[{"id":i,"tags":t}]}).get("code")==400 for t in ({"year":"77"},{"track":"A1"})))
+    ok("bad values refused",all(call("tags/save",{"files":[{"id":i,"tags":t}]}).get("code")==400 for t in ({"year":"77"},{"track":"A1"},{"disc":"x"})))
     X=[T[f"x{k}.flac"] for k in range(1,6)]; s=wait(call("tags/edition",{"edition":ID,"files":[{"id":t["id"],"title":t["title"],"track":"","duration":t["duration"]} for t in X]}),"looking"); r=s.get("release") or {}
     ok("matched by length",[r.get("match",{}).get(t["id"]) for t in X]==[3,2,1,0,None],r); ok("artists of the tracks",r and (r["artist"],r["year"],r["tracks"][1]["artist"],r["tracks"][1]["label"])==("Vari","1977","Artista 2","A2"),r)
     s=wait(call("tags/edition",{"edition":ID,"files":[{"id":"a","title":"brano C (live)","track":"","duration":99},{"id":"b","title":"?","track":"2","duration":38}]}),"looking"); ok("matched by title",s["release"]["match"]=={"a":2,"b":1},s)
