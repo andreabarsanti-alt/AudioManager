@@ -58,6 +58,26 @@ try:
     call("/api/split/open",{"id":L["loud.mp3"]}); e=time.time()+20
     while (s:=call("/api/split/status",{"id":L["loud.mp3"]})[1])["step"]!="ready" and time.time()<e: time.sleep(.1)
     ok("reopened after export",s["step"]=="ready",s); i=L["loud.mp3"]
+    def loud(o,a,n): x=array.array("i",pcm(o,"-ss",str(a),"-t",str(n),"-ac","1")); return (sum(v*v for v in x)/max(1,len(x)))**.5
+    for f in ("loud.mp3","quiet-talk.m4a","talk24.wav","mono.aiff","solid.flac"):
+        k=L[f]; call("/api/split/open",{"id":k}); e=time.time()+60
+        while (s:=call("/api/split/status",{"id":k})[1])["step"]!="ready" and time.time()<e: time.sleep(.1)
+        o=[]
+        for fi,fo in ((0,0),(2,4)):
+            s=call("/api/split/export",{"id":k,"songs":[{"start":30,"end":50,"title":"Fade","include":True}],"artist":"","album":"","format":"same","fadeIn":fi,"fadeOut":fo})[1]
+            while s.get("step")=="exporting" and not s.get("error"): time.sleep(.1); s=call("/api/split/status",{"id":k})[1]
+            o.append(s["folder"]+"/"+s["files"][0] if s.get("files") else None)
+        r=[loud(o[1],a,.2)/max(1,loud(o[0],a,.2)) for a in (0,.9,1.4,3,10,15,17.9,19,19.75)] if all(o) else []
+        ok(f"{f} fades",r and all(abs(x-w)<.09 for x,w in zip(r,(.05,.5,.75,1,1,1,.5,.225,.04))),(s,[round(x,3) for x in r]))
+        e=subprocess.run(["ffmpeg","-v","error","-nostdin","-i",o[1],"-f","null","-"],capture_output=True,text=True).stderr if r else "no file"
+        ok(f"{f} faded file decodes",not e or (f.endswith("mp3") and len(e.splitlines())<3),e)
+    o=F+"/quiet-talk - songs/01 Fade (2).m4a"
+    ok("faded M4A is lossless",subprocess.check_output(["ffprobe","-v","error","-show_entries","stream=codec_name","-of","csv=p=0",o],text=True).strip()=="alac")
+    x,y=(array.array("i",pcm(f,"-af",f"atrim=start_sample={int(a*44100)}:end_sample={int((a+5)*44100)}")) for f,a in ((F+"/quiet-talk.m4a",35),(o,5)))
+    d=max((abs(a-b) for a,b in zip(x,y)),default=2**31)/2**31
+    ok("between the fades the sound is the original's",len(x)==len(y)>400000 and d<1e-5,(len(x),len(y),d))
+    ok("fades remembered",call("/api/split/data",{"id":L["solid.flac"]})[1]["saved"].get("fadeOut")==4)
+    ok("bad fade refused",call("/api/split/export",{"id":L["solid.flac"],"songs":[{"start":5,"end":20,"title":"","include":True}],"artist":"","album":"","fadeIn":-1})[0]==400)
     ok("phone can't split",call("/api/split/export",{"id":i},"pho")[0]==403)
     ok("bad times refused",call("/api/split/export",{"id":i,"songs":[{"start":5,"end":2,"title":"","include":True}],"artist":"","album":""})[0]==400)
 finally: p.terminate(); p.wait(5)

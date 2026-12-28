@@ -127,6 +127,7 @@ final class API: @unchecked Sendable {
             let saved = try splitter.save(id, url, raw)
             return try json(splitter.export(id, url, saved, m4a: b["format"] as? String == "m4a") { [library] in library.rescan() })
         case "titles": return try json(splitter.titles(id, url, raw))
+        case "record": return try json(splitter.record(id, b))
         case "stop": splitter.stop(id); return try json(["ok": true])
         case "show":
             if let f = splitter.status(id).folder { main { _ = NSWorkspace.shared.open(URL(fileURLWithPath: f)) } }

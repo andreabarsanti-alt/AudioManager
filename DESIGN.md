@@ -1,0 +1,69 @@
+# Design
+
+How AudioManager works and why. Files are in `app/Sources/AudioManager/` unless a folder is given.
+
+## App and server
+
+- AppKit + WKWebView. The only dependency is the whisper.cpp binary framework.
+- `Server.swift` serves the Mac window (`web/index.html`) and the phone (`web/remote.html`), both through `API.swift`.
+- Two keys: the window's (new at each launch, allows everything) and the phone's (playback only).
+- `Player` is main thread only.
+
+## Finding the songs
+
+- `Analysis.measure` measures a recording once: level, flatness (applause and noise) and dips (speech), 4 values a second.
+- `Analysis.songs` turns the measurements into cuts, so changing the sensitivity doesn't measure again. Noise or speech
+  alone can mean a pause; quietness is only a hint, as songs have quiet parts.
+- Nothing is forced: a recording without pauses is one song.
+
+## Exporting
+
+`Splitter.export` writes the ticked songs and `Export.swift` handles the formats, without losing quality:
+
+| Original | Cut | With a fade |
+|---|---|---|
+| MP3 | whole frames copied, within 1/40 s | `global_gain` lowered in the faded frames, in 1.5 dB steps; checksums updated |
+| M4A, AAC, QTA | passthrough | decoded and saved as Apple Lossless (.m4a, larger), as copied AAC can't change volume |
+| WAV, AIFF, FLAC, CAF (as WAV) | same samples, rate and depth | samples scaled, with dither at 16 bits |
+
+- The only lossy encode is the user's own choice of "M4A (smaller, re-encoded)".
+- QTA (Voice Memos) can also hold a spatial track and data tracks: only the main audio track is exported.
+- Fades are straight lines, shortened when longer than the song, and saved with the recording's cuts.
+
+## Vinyl records
+
+`Records.swift` gets a record's track list from MusicBrainz and places it on the recording:
+
+- The service allows one request a second and is often busy (503): `Service` takes turns and asks again, up to 10 times.
+  So it runs as a background job, like the titles; the page asks for the status.
+- Vinyl editions are searched first (`format:*vinyl*`; `format:vinyl` finds nothing). The side is what comes before the
+  track's last digits ("A1", "ONE 1"). Lengths differ by several seconds between editions.
+- `fit` finds the best sequence of starts and ends for one playing speed (±5%): lengths near the listed ones, changes
+  where it is quiet, little music left out. Breaks are free where the side changes. It is tried on every run of
+  neighbouring sides, and the best score tells which were recorded.
+- Without all the track lengths, only titles go to the songs already cut.
+- `Song.track` keeps the record's number. Export uses these numbers only when every ticked song has a different one.
+
+## Suggesting titles
+
+1. `Speech` (whisper.cpp) hears the words, in separate 30 s pieces: otherwise it loops after instrumentals.
+2. `Titles.phrases` picks short phrases, used for an LRCLIB title search.
+3. Only songs whose full lyrics share word triples with what was heard are kept.
+
+- LRCLIB rate-limits: keep `Lookup` serial.
+- Tune the ranking offline: `tests/rank-titles.swift` (compile with `Titles.swift` and `System.swift`) ranks saved
+  transcripts in `heard/` against `truth.txt` ("file prefix|title"). On 20 live covers: 14 right, 6 without a
+  suggestion, 0 wrong.
+- Quitting while listening uses `_exit`: whisper aborts otherwise.
+
+## Data and updates
+
+- `DataFolder` keeps cuts keyed by the recording's content, and known songs as JSONL. Never recordings.
+- It syncs with the `audiomanager` branch of the private AppData repository. The repository URL is a setting.
+- `Update.swift` installs new versions from the GitHub releases.
+
+## Tests
+
+`tests/run.sh` checks Apple silicon and Intel at the same time, without sound, on audio made by `make-concerts.sh`:
+`player.py`, `split.py` (cuts, exports, fades), `vinyl.py` (a made-up record, with a stand-in for MusicBrainz),
+`qta.py`, `sync.py` (makes its own repository) and `ui.js` (pages).

@@ -25,7 +25,22 @@ the recording, "<recording> - songs"; nothing is overwritten.
 
 - MP3, M4A/AAC and QTA (saved as M4A): the audio is copied, not encoded again. MP3 cuts fall within 1/40 of a second.
 - WAV, AIFF, FLAC: the same samples as the original. M4A can be chosen instead, for smaller files.
+- **Fade in** and **Fade out** (off at first) soften both ends of every exported song. No quality is lost:
+  MP3 fades change the volume stored in the file, WAV, AIFF and FLAC stay lossless, and M4A and QTA songs are saved as
+  Apple Lossless (larger files, still .m4a). Without fades they are copied as before.
 - Songs played without a pause, and long drum solos, need a hand.
+
+**Vinyl record…** is for a recording of a record. Type its name (and artist) and choose your edition:
+
+- The track list comes from [MusicBrainz](https://musicbrainz.org), a free music database. Only the names you type are
+  sent. It is often busy, so a search can take a while.
+- The track lengths help to find each gap, also when gaps are short or the turntable runs a little fast or slow. The app
+  works out which sides were recorded; choose others in the menu next to the message.
+- Titles, artist, album and track numbers are filled in. The sound isn't corrected or changed.
+- Songs that run into each other are cut by length alone, so check those by ear. Editions without track lengths give
+  only the titles.
+- **Undo**, next to the message, brings your earlier cuts back.
+- Record to WAV or FLAC for the best quality.
 
 **Suggest titles** listens to the words sung in each song and suggests what it is, also for covers:
 
@@ -47,7 +62,6 @@ If the same recording's cuts were changed on two Macs, Sync stops and changes no
 
 ## Build and test
 
-`scripts/build-app.sh` makes `build/AudioManager.app`; `tests/run.sh` checks it.
-`scripts/release.sh <version> "notes"` builds in `dist/`, tags and publishes a release.
+`scripts/build-app.sh` makes `build/AudioManager.app`; `tests/run.sh` checks it. [DESIGN.md](DESIGN.md) explains how it works.
 
 Speech recognition: [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT, see THIRD-PARTY.txt).

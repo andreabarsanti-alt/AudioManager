@@ -5,6 +5,7 @@ struct Song: Codable {
     var start: Double, end: Double, title = "", include = true
     var heard: [String]?                // the words, once listened to
     var suggestions: [Suggestion]?
+    var track: Int?                     // its number on the record, when it comes from one
 }
 
 /// What is needed to find the songs, measured once per recording: one value per `hop` seconds.

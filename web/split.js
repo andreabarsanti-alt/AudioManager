@@ -19,7 +19,7 @@ async function openSplit(track) {
       if (j.error) throw new Error(j.error);
       message(`Listening to the recording… ${Math.round(j.progress * 100)}%`);
       await wait(400); if (S !== mine) return;
-      j = await splitApi("status");
+      j = await splitApi("open");
     }
     const d = await splitApi("data"); if (S !== mine) return;
     Object.assign(S, { duration: d.duration, pps: d.peaksPerSecond, peaks: Uint8Array.from(atob(d.peaks), c => c.charCodeAt(0)), folder: d.folder, speechReady: d.speechReady });
@@ -27,6 +27,7 @@ async function openSplit(track) {
     $("format").replaceChildren(el("option", { value: "same", textContent: `Same as original (${d.format.toUpperCase()})` }),
       ...(d.format === "m4a" ? [] : [el("option", { value: "m4a", textContent: "M4A (smaller, re-encoded)" })]));
     $("s-artist").value = d.saved ? d.saved.artist : track.artist; $("s-album").value = d.saved ? d.saved.album : track.album || track.title;
+    $("fade-in").value = d.saved?.fadeIn ?? 0; $("fade-out").value = d.saved?.fadeOut ?? 0; fadeNote();
     lock(false);
     if (d.saved) { S.songs = d.saved.songs; drawSongs(); message("Your earlier cuts are back."); } else await detect();
   } catch (e) { if (S === mine) message(e.message, true); }
@@ -40,7 +41,7 @@ async function detect() {
 }
 
 let saveTimer;
-function body() { return { artist: $("s-artist").value, album: $("s-album").value, songs: S.songs }; }
+function body() { return { artist: $("s-artist").value, album: $("s-album").value, songs: S.songs, fadeIn: +$("fade-in").value, fadeOut: +$("fade-out").value }; }
 function save() { clearTimeout(saveTimer); const mine = S; saveTimer = setTimeout(() => { if (S === mine) splitApi("save", body()).catch(e => message(e.message, true)); }, 400); }
 function changed() { S.songs.sort((a, b) => a.start - b.start); drawSongs(); save(); }
 
@@ -62,13 +63,18 @@ function hints(s) {
   } else if (s.suggestions && !s.title) box.append(el("small", { className: "dim", textContent: s.heard?.length ? "No match. Heard: " + s.heard.slice(0, 4).join(" / ") : "No words heard." }));
   return box;
 }
+// The record's own numbers, as long as every ticked song has a different one. Export does the same.
+function trackNumbers() {
+  const on = S.songs.filter(s => s.include).map(s => s.track);
+  return on.every(Boolean) && new Set(on).size === on.length ? on : null;
+}
 function drawSongs() {
-  let n = 0;
+  let n = 0; const numbers = trackNumbers();
   $("songs").replaceChildren(...S.songs.map((s, i) => {
     const time = edge => el("input", { value: exact(s[edge]), className: "num", ariaLabel: `Song ${i + 1} ${edge}`, onchange: e => { const t = parseTime(e.target.value); if (!Number.isNaN(t)) setEdge(i, edge, t); changed(); } });
     return el("div", { className: "row" + (s.include ? "" : " off") },
       el("input", { type: "checkbox", checked: s.include, ariaLabel: `Export song ${i + 1}`, onchange: e => { s.include = e.target.checked; changed(); } }),
-      el("span", { className: "num dim", textContent: s.include ? ++n : "" }),
+      el("span", { className: "num dim", textContent: s.include ? (n++, numbers?.[n - 1] ?? n) : "" }),
       el("div", {}, el("input", { value: s.title, placeholder: "Title", ariaLabel: `Title of song ${i + 1}`, oninput: e => { s.title = e.target.value; save(); draw(); } }), hints(s)),
       time("start"), time("end"), el("span", { className: "num dim", textContent: clock(s.end - s.start) }),
       el("span", {}, el("button", { textContent: "Hear start", onclick: () => { show(s.start); playFrom(s.start); } }), " ",
@@ -177,6 +183,12 @@ $("titles-ok").onclick = async () => {
   finally { listening = false; $("titles").textContent = "Suggest titles"; $("songs").inert = false; if (S === mine) { lock(false); save(); } }
 };
 $("s-artist").oninput = $("s-album").oninput = save;
+// Copied M4A can't change volume: with fades it is saved as Apple Lossless.
+function fadeNote() {
+  const same = $("format").options[0], m4a = same.textContent.includes("(M4A"), on = +$("fade-in").value || +$("fade-out").value;
+  if (m4a) same.textContent = on ? "Same as original (M4A, lossless for the fades: larger files)" : "Same as original (M4A)";
+}
+$("fade-in").onchange = $("fade-out").onchange = () => { fadeNote(); save(); };
 $("setlist-btn").onclick = () => $("setlist-dlg").showModal();
 $("setlist-ok").onclick = () => {
   const titles = $("setlist").value.split("\n").map(l => l.replace(/^\s*\d+\s*[.)\-:]\s*/, "").trim()).filter(Boolean), songs = S.songs.filter(s => s.include);
@@ -184,6 +196,52 @@ $("setlist-ok").onclick = () => {
   $("setlist-dlg").close(); changed();
   message(titles.length === songs.length ? "Titles filled in." : `${titles.length} titles for ${songs.length} songs: check where they stop matching.`, titles.length !== songs.length);
 };
+// A record: its track list, and the cuts from the track lengths.
+let recordJob = 0;
+async function recordWork(more, busy) {
+  const mine = S, job = ++recordJob;
+  let j = await splitApi("record", more);
+  for (;;) {
+    if (S !== mine || job !== recordJob) return null;
+    if (j.error) throw new Error(j.error);
+    if (!["searching", "placing"].includes(j.step)) return j;
+    busy(); await wait(300); if (S !== mine || job !== recordJob) return null; j = await splitApi("status");
+  }
+}
+const recordNote = (t, bad) => { $("r-msg").textContent = t; $("r-msg").classList.toggle("error", !!bad); };
+$("record-btn").onclick = () => { $("r-artist").value ||= $("s-artist").value; recordNote(""); $("record-dlg").showModal(); $("r-record").focus(); };
+$("record-dlg").addEventListener("close", () => { if ($("r-search").disabled) { recordJob++; splitApi("stop").catch(() => {}); } });
+$("record-form").onsubmit = async e => {
+  e.preventDefault(); $("editions").replaceChildren(); $("r-search").disabled = true;
+  try {
+    const j = await recordWork({ record: $("r-record").value, artist: $("r-artist").value }, () => recordNote("Searching… MusicBrainz is often busy, so this can take a while."));
+    if (j?.editions) {
+      recordNote(j.editions.length ? "Choose your edition. If unsure, any with the same tracks will do." : "Nothing found. Check the spelling, or leave the artist empty.");
+      $("editions").replaceChildren(...j.editions.map(x => el("button", { onclick: () => { $("record-dlg").close(); placeRecord(x.id, ""); } },
+        el("span", { textContent: `${x.title} – ${x.artist}` }), el("small", { className: "dim", textContent: x.about }))));
+    }
+  } catch (x) { recordNote(x.message, true); }
+  $("r-search").disabled = false;
+};
+async function placeRecord(edition, side) {
+  const mine = S, on = S.songs.filter(s => s.include), before = JSON.stringify(body()); lock(true); $("songs").inert = true;
+  try {
+    const p = (await recordWork({ edition, side, cuts: on.length }, () => message("Getting the track list and placing the songs…")))?.placed;
+    if (!p) return;
+    if (p.timed) S.songs = p.songs;
+    else p.songs.forEach((x, i) => { if (on[i]) Object.assign(on[i], { title: x.title, track: x.track }); });
+    $("s-artist").value = p.artist; $("s-album").value = p.album; changed();
+    const what = p.choices.find(c => c.key === p.side).label;
+    if (p.timed) message(p.fits ? `${what}: ${p.songs.length} songs placed. Check the cuts.` : `${what}: the track lengths don't fit this recording well. Try another side or edition.`, !p.fits);
+    else message(`${p.listed ? "The recording is too short for this edition" : "This edition has no track lengths"}, so only the titles were filled in: ${p.songs.length} titles for ${on.length} songs.`, !p.fits);
+    if (p.choices.length > 1) $("split-msg").append(" ", el("select", { ariaLabel: "What was recorded", onchange: e => placeRecord(edition, e.target.value) },
+      ...p.choices.map(c => el("option", { value: c.key, textContent: c.label, selected: c.key === p.side }))));
+    $("split-msg").append(" ", el("button", { textContent: "Undo", onclick: () => {
+      const b = JSON.parse(before); S.songs = b.songs; $("s-artist").value = b.artist; $("s-album").value = b.album; changed(); message("Your earlier cuts are back.");
+    } }));
+  } catch (e) { if (S === mine) message(e.message, true); }
+  finally { $("songs").inert = false; if (S === mine) lock(false); }
+}
 $("export").onclick = async () => {
   const mine = S; clearTimeout(saveTimer); lock(true);
   try {
@@ -199,7 +257,7 @@ $("export").onclick = async () => {
 };
 $("split-back").onclick = () => {
   clearTimeout(saveTimer);
-  if (listening) splitApi("stop").catch(() => {});
+  splitApi("stop").catch(() => {});
   if (S.peaks) splitApi("save", body()).catch(fail);
   $("split").hidden = true; S = null;
 };

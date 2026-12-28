@@ -80,3 +80,10 @@ textarea { width: 100%; font: inherit; color: inherit; background: var(--bg); bo
 .hints { display: flex; flex-wrap: wrap; gap: 6px; }
 .hints > * { margin-top: 5px; }
 .hints button { color: var(--accent); padding: 2px 9px; font-size: 13px; text-align: left; }
+.out { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+#record-form { display: grid; gap: 8px; }
+#record-form label { display: grid; grid-template-columns: 60px 1fr; align-items: center; }
+#record-form input { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+#record-form button { justify-self: end; }
+#editions { max-height: 300px; overflow-y: auto; }
+#editions button { display: grid; width: 100%; text-align: left; margin-bottom: 6px; }

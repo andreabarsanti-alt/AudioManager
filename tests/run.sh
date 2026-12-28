@@ -6,6 +6,7 @@ cd "$(dirname "$0")"; W=${1:-$(mktemp -d)}; mkdir -p "$W"; W=$(cd "$W" && pwd)
 run() { n=$1; shift; "$@" > "$W/$n.log" 2>&1 & pids+=($!); names+=($n); }
 run player-arm python3 player.py arm64 18731 "$W/Gig"; run player-intel python3 player.py x86_64 18732 "$W/Gig"
 run split-arm python3 split.py arm64 18741 "$W"; run split-intel python3 split.py x86_64 18742 "$W"
+run vinyl-arm python3 vinyl.py arm64 18821 "$W"; run vinyl-intel python3 vinyl.py x86_64 18822 "$W"
 run qta-arm python3 qta.py arm64 18801 "$W/Qta"; run qta-intel python3 qta.py x86_64 18802 "$W/Qta"
 run sync python3 sync.py 18811 "$W"
 run screens node --experimental-websocket ui.js "$W"

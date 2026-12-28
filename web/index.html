@@ -40,8 +40,9 @@
     <label>Shortest song <select id="min-song"><option value="20">20 s</option><option value="60" selected>1 min</option><option value="120">2 min</option></select></label>
     <button id="detect">Find songs</button></div>
   <div class="scroll" id="songs"></div>
-  <div class="bar tools end"><label>Artist <input id="s-artist"></label><label>Album <input id="s-album"></label><button id="titles">Suggest titles</button><button id="setlist-btn">Paste setlist…</button><span class="gap"></span>
-    <select id="format" aria-label="Format"></select><button id="export" class="main">Export songs</button></div>
+  <div class="bar tools end"><label>Artist <input id="s-artist"></label><label>Album <input id="s-album"></label><button id="titles">Suggest titles</button><button id="setlist-btn">Paste setlist…</button><button id="record-btn">Vinyl record…</button>
+    <span class="out"><label>Fade in <select id="fade-in"><option value="0">Off</option><option value="0.5">0.5 s</option><option value="1">1 s</option><option value="2">2 s</option><option value="3">3 s</option><option value="5">5 s</option><option value="10">10 s</option></select></label><label>Fade out <select id="fade-out"><option value="0">Off</option><option value="0.5">0.5 s</option><option value="1">1 s</option><option value="2">2 s</option><option value="3">3 s</option><option value="5">5 s</option><option value="10">10 s</option></select></label>
+    <select id="format" aria-label="Format"></select><button id="export" class="main">Export songs</button></span></div>
 </div>
 <dialog id="titles-dlg"><strong>Suggest titles</strong>
   <p>This Mac listens to the words sung in each song, then looks up short phrases on <b>lrclib.net</b>, a free lyrics database, to find songs whose lyrics fit. The recording itself is never sent.</p>
@@ -50,6 +51,11 @@
   <div class="ends"><button data-close>Cancel</button><button class="main" id="titles-ok">Suggest titles</button></div></dialog>
 <dialog id="setlist-dlg"><strong>Paste the setlist</strong><p class="dim">One title per line, in the order played. They go to the ticked songs from the first one down.</p><textarea id="setlist" rows="12"></textarea>
   <div class="ends"><button data-close>Cancel</button><button class="main" id="setlist-ok">Use these titles</button></div></dialog>
+<dialog id="record-dlg"><strong>Vinyl record</strong>
+  <p>Finds the track list on <b>musicbrainz.org</b>, a free music database, and uses the track lengths to place the cuts. Only the names you type are sent, never the recording.</p>
+  <form id="record-form"><label>Record <input id="r-record" autocomplete="off"></label><label>Artist <input id="r-artist" autocomplete="off"></label><button class="main" id="r-search">Search</button></form>
+  <p id="r-msg" class="dim" role="status"></p><div id="editions"></div>
+  <div class="ends"><span></span><button data-close>Cancel</button></div></dialog>
 <dialog id="folders-dlg"><strong>Folders in the library</strong><p class="dim">Audio files in these folders and their subfolders. Files are never changed.</p><div id="folders"></div>
   <div class="ends"><span><button id="add-folder">Add folder…</button> <button id="rescan">Rescan</button></span><button class="main" data-close>Done</button></div></dialog>
 <dialog id="remote-dlg"><strong>Phone remote</strong><div id="remote"></div>
