@@ -1,0 +1,176 @@
+import AppKit
+import CoreImage
+
+/// Requests from the Mac window and from phones. Two keys: the window's (new at every launch, may do everything)
+/// and the phone's (kept until reset, playback only).
+final class API: @unchecked Sendable {
+    let library: Library
+    let player: Player
+    let splitter = Splitter()
+    let webDir: URL
+    let windowKey = Settings.shared.arg("--window-key") ?? randomToken()
+    var port: UInt16 = 0
+    var update: UpdateInfo?         // set by the check at launch
+    var installUpdate: ((UpdateInfo) -> Void)?
+    var setUpData: (() -> Void)?
+    var chooseFolder: (() -> String?)?
+
+    init(library: Library, player: Player, webDir: URL) {
+        self.library = library; self.player = player; self.webDir = webDir
+        if phoneKey.isEmpty { phoneKey = Settings.shared.arg("--phone-key") ?? randomToken() }
+    }
+
+    private var phoneKey: String {
+        get { Settings.shared.get("phoneKey", "") }
+        set { Settings.shared.set("phoneKey", newValue) }
+    }
+
+    private static let pages = ["/": ("index.html", "text/html; charset=utf-8"), "/remote": ("remote.html", "text/html; charset=utf-8"),
+                                "/app.js": ("app.js", "text/javascript; charset=utf-8"), "/split.js": ("split.js", "text/javascript; charset=utf-8"),
+                                "/style.css": ("style.css", "text/css; charset=utf-8")]
+
+    func handle(_ r: Request) -> Response {
+        if r.method == "GET", let (file, type) = Self.pages[r.path] {
+            guard let d = try? Data(contentsOf: webDir.appendingPathComponent(file)) else { return .error(404, "Not found") }
+            return Response(type: type, body: d)
+        }
+        guard r.path.hasPrefix("/api/") else { return .error(404, "Not found") }
+        let key = r.headers["x-key"] ?? ""
+        let isWindow = key == windowKey
+        guard isWindow || (!key.isEmpty && key == phoneKey) else { return .error(401, "Not paired: scan the code on the Mac again.") }
+        let body = (try? JSONSerialization.jsonObject(with: r.body)) as? [String: Any] ?? [:]
+        do {
+            switch (r.method, r.path) {
+            case ("GET", "/api/state"): return try json(main { player.state })
+            case ("GET", "/api/queue"): return try json(main { player.queueEntries })
+            case ("GET", "/api/library"): return try json(library.all)
+            case ("POST", "/api/player"):
+                return try json(main { () throws -> Player.State in try command(body); return player.state })
+            default: break
+            }
+            guard isWindow else { return .error(403, "Only on the Mac") }
+            switch (r.method, r.path) {
+            case ("GET", "/api/folders"): return try json(folders())
+            case ("POST", "/api/folders/add"):
+                if let p = dialog({ self.chooseFolder?() }) { library.add(p) }
+                return try json(folders())
+            case ("POST", "/api/folders/remove"):
+                if let p = body["path"] as? String { library.remove(p) }
+                return try json(folders())
+            case ("POST", "/api/rescan"): library.rescan(); return try json(["ok": true])
+            case ("POST", "/api/reveal"):
+                if let u = (body["id"] as? String).flatMap(library.url) { main { NSWorkspace.shared.activateFileViewerSelecting([u]) } }
+                return try json(["ok": true])
+            case ("GET", "/api/data"): return try json(splitter.store.status())
+            case ("POST", "/api/sync"):
+                // The first time: pick or clone the data folder.
+                if !splitter.store.attached { dialog { self.setUpData?() } }
+                guard splitter.store.attached else { return try json(["message": ""]) }
+                for t in library.all { if let u = library.url(t.id) { splitter.store.adopt(t.id, u) } }
+                return try json(["message": splitter.store.sync()])
+            case ("GET", "/api/update"): return try json(update)
+            case ("POST", "/api/update/install"):
+                if let u = update, u.newer { main { installUpdate?(u) } }
+                return try json(["ok": true])
+            case ("GET", "/api/remote"): return try json(remote())
+            case ("POST", "/api/remote/reset"): phoneKey = randomToken(); return try json(remote())
+            case ("POST", let p) where p.hasPrefix("/api/split/"): return try split(String(p.dropFirst(11)), body, r.body)
+            default: return .error(404, "Not found")
+            }
+        } catch { return .error(400, error.localizedDescription) }
+    }
+
+    private func json<T: Encodable>(_ v: T) throws -> Response { Response(body: try JSONEncoder().encode(v)) }
+    private func main<T>(_ f: () throws -> T) rethrows -> T { try DispatchQueue.main.sync(execute: f) }
+
+    /// For panels: run by the main run loop, not the main queue, which has to go on serving the pages meanwhile.
+    private func dialog<T>(_ f: @escaping () -> T) -> T {
+        let done = DispatchSemaphore(value: 0); var out: T?
+        CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue) { out = f(); done.signal() }
+        CFRunLoopWakeUp(CFRunLoopGetMain())
+        done.wait()
+        return out!
+    }
+
+    private func command(_ b: [String: Any]) throws {
+        let number = (b["value"] as? NSNumber)?.doubleValue, ids = b["ids"] as? [String] ?? [], key = (b["key"] as? NSNumber)?.intValue
+        func need<T>(_ v: T?) throws -> T { if let v { return v }; throw AppError("Missing value") }
+        switch b["action"] as? String {
+        case "play": player.play()
+        case "pause": player.pause()
+        case "toggle": player.toggle()
+        case "next": player.next()
+        case "previous": player.previous()
+        case "seek": player.seek(try need(number))
+        case "volume": player.setVolume(try need(number))
+        case "shuffle": player.setShuffle(try need(b["value"] as? Bool))
+        case "repeat": player.setRepeat(try need(b["value"] as? String))
+        case "playList": player.playList(ids, startAt: b["id"] as? String)
+        case "enqueue": player.enqueue(ids, next: b["next"] as? Bool ?? false)
+        case "jump": player.jump(try need(key))
+        case "remove": player.remove(try need(key))
+        case "clear": player.clear()
+        default: throw AppError("Unknown action")
+        }
+    }
+
+    private func split(_ what: String, _ b: [String: Any], _ raw: Data) throws -> Response {
+        guard let id = b["id"] as? String, let url = library.url(id) else { throw AppError("This file is no longer in the library.") }
+        switch what {
+        case "open": return try json(splitter.open(id, url))
+        case "status": return try json(splitter.status(id))
+        case "data": return try json(splitter.data(id, url))
+        case "detect":
+            return try json(splitter.detect(id, sensitivity: (b["sensitivity"] as? NSNumber)?.doubleValue ?? 0.5, minSong: (b["minSong"] as? NSNumber)?.doubleValue ?? 60))
+        case "save": return try json(splitter.save(id, url, raw))
+        case "export":
+            let saved = try splitter.save(id, url, raw)
+            return try json(splitter.export(id, url, saved, m4a: b["format"] as? String == "m4a") { [library] in library.rescan() })
+        case "titles": return try json(splitter.titles(id, url, raw))
+        case "stop": splitter.stop(id); return try json(["ok": true])
+        case "show":
+            if let f = splitter.status(id).folder { main { _ = NSWorkspace.shared.open(URL(fileURLWithPath: f)) } }
+            return try json(["ok": true])
+        default: return .error(404, "Not found")
+        }
+    }
+
+    private struct Folder: Encodable { var path: String; var available: Bool }
+    private func folders() -> [Folder] {
+        library.folders.map { Folder(path: $0, available: FileManager.default.fileExists(atPath: $0)) }
+    }
+
+    private struct Remote: Encodable { var url: String?; var qr: String? }
+    private func remote() -> Remote {
+        guard let ip = Self.localAddress() else { return Remote() }
+        // The key is in the fragment, which browsers never send or log.
+        let url = "http://\(ip):\(port)/remote#\(phoneKey)"
+        return Remote(url: url, qr: Self.qr(url).map { "data:image/png;base64," + $0.base64EncodedString() })
+    }
+
+    private static func localAddress() -> String? {
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0 else { return nil }
+        defer { freeifaddrs(list) }
+        var found: [(String, String)] = []
+        for p in sequence(first: list, next: { $0?.pointee.ifa_next }) {
+            guard let i = p?.pointee, let a = i.ifa_addr, a.pointee.sa_family == UInt8(AF_INET) else { continue }
+            let name = String(cString: i.ifa_name)
+            guard name.hasPrefix("en"), i.ifa_flags & UInt32(IFF_UP) != 0 else { continue }
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            guard getnameinfo(a, socklen_t(a.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 else { continue }
+            let ip = String(cString: host)
+            if !ip.hasPrefix("169.254.") { found.append((name, ip)) }
+        }
+        return found.min { $0.0.localizedStandardCompare($1.0) == .orderedAscending }?.1
+    }
+
+    private static func qr(_ s: String) -> Data? {
+        guard let f = CIFilter(name: "CIQRCodeGenerator") else { return nil }
+        f.setValue(Data(s.utf8), forKey: "inputMessage")
+        f.setValue("M", forKey: "inputCorrectionLevel")
+        guard let img = f.outputImage?.transformed(by: CGAffineTransform(scaleX: 8, y: 8)),
+              let cg = CIContext().createCGImage(img, from: img.extent) else { return nil }
+        return NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])
+    }
+}

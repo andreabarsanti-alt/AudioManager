@@ -1,0 +1,135 @@
+import AudioToolbox
+import AVFoundation
+import Foundation
+
+struct Track: Codable {
+    var id: String          // hash of the path
+    var title: String
+    var artist: String
+    var album: String
+    var duration: Double
+    var folder: String      // name of the enclosing folder
+    var file: String
+}
+
+/// The audio files in the folders the user picked. Files are only read. Tags are cached by path, size and date.
+final class Library: @unchecked Sendable {
+    static let extensions: Set<String> = ["mp3", "m4a", "m4b", "aac", "wav", "aif", "aiff", "aifc", "flac", "caf", "qta"]
+
+    private struct Cached: Codable { var stamp: String; var track: Track }
+    private let lock = NSLock()
+    private var tracks: [Track] = []
+    private var paths: [String: String] = [:]
+    private var cache: [String: Cached] = [:]
+    private var scanning = false
+    private var again = false
+    private var rev = 0
+    private let cacheFile: URL? = Settings.shared.testing ? nil
+        : FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("com.audiomanager.app/library.json")
+
+    init() {
+        if let f = cacheFile, let d = try? Data(contentsOf: f) { cache = (try? JSONDecoder().decode([String: Cached].self, from: d)) ?? [:] }
+    }
+
+    private func locked<T>(_ f: () -> T) -> T { lock.lock(); defer { lock.unlock() }; return f() }
+
+    var folders: [String] {
+        get { Settings.shared.get("folders", [String]()) }
+        set { Settings.shared.set("folders", newValue) }
+    }
+    var all: [Track] { locked { tracks } }
+    var status: (rev: Int, scanning: Bool) { locked { (rev, scanning) } }
+    func url(_ id: String) -> URL? { locked { paths[id] }.map { URL(fileURLWithPath: $0) } }
+    func track(_ id: String) -> Track? { locked { tracks.first { $0.id == id } } }
+
+    func add(_ path: String) {
+        if !folders.contains(path) { folders.append(path) }
+        rescan()
+    }
+    func remove(_ path: String) { folders.removeAll { $0 == path }; rescan() }
+
+    /// A request made during a scan runs another one after it.
+    func rescan() {
+        let start: Bool = locked {
+            if scanning { again = true; return false }
+            scanning = true; return true
+        }
+        guard start else { return }
+        Task.detached(priority: .utility) { [self] in
+            repeat {
+                locked { again = false }
+                await scan()
+            } while locked({ if again { return true }; scanning = false; return false })
+        }
+    }
+
+    private static func files(in folder: String) -> [URL] {
+        let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
+        guard let e = FileManager.default.enumerator(at: URL(fileURLWithPath: folder), includingPropertiesForKeys: keys,
+                                                     options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
+        return e.compactMap { $0 as? URL }.filter { extensions.contains($0.pathExtension.lowercased()) }
+    }
+
+    private func scan() async {
+        var found: [Track] = [], where_: [String: String] = [:]
+        for folder in folders {
+            for url in Self.files(in: folder) {
+                let id = shortHash(url.path)
+                guard where_[id] == nil,
+                      let v = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]),
+                      v.isRegularFile == true else { continue }
+                let stamp = "\(v.fileSize ?? 0)-\(v.contentModificationDate?.timeIntervalSince1970 ?? 0)"
+                let track: Track
+                if let c = locked({ cache[url.path] }), c.stamp == stamp { track = c.track }
+                else {
+                    track = await Self.read(url, id: id)
+                    // An unreadable file may still be copying: try again at the next scan.
+                    if track.duration > 0 { locked { cache[url.path] = Cached(stamp: stamp, track: track) } }
+                }
+                found.append(track); where_[id] = url.path
+            }
+        }
+        found.sort {
+            let a = "\($0.folder)/\($0.file)", b = "\($1.folder)/\($1.file)"
+            return a.localizedStandardCompare(b) == .orderedAscending
+        }
+        let snapshot = locked { tracks = found; paths = where_; rev += 1; return cache }
+        if let f = cacheFile, let d = try? JSONEncoder().encode(snapshot) {
+            try? FileManager.default.createDirectory(at: f.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? d.write(to: f, options: .atomic)
+        }
+    }
+
+    private static func read(_ url: URL, id: String) async -> Track {
+        var t = Track(id: id, title: url.deletingPathExtension().lastPathComponent, artist: "", album: "", duration: 0,
+                      folder: url.deletingLastPathComponent().lastPathComponent, file: url.lastPathComponent)
+        let asset = AVURLAsset(url: url)
+        if let d = try? await asset.load(.duration), d.seconds.isFinite { t.duration = d.seconds }
+        for item in (try? await asset.load(.commonMetadata)) ?? [] {
+            guard let key = item.commonKey, let s = try? await item.load(.stringValue), !s.isEmpty else { continue }
+            switch key {
+            case .commonKeyTitle: t.title = s
+            case .commonKeyArtist: t.artist = s
+            case .commonKeyAlbumName: t.album = s
+            default: break
+            }
+        }
+        // AVFoundation doesn't report FLAC's tags; AudioToolbox does.
+        let info = fileInfo(url)
+        if t.title == url.deletingPathExtension().lastPathComponent, let s = info[kAFInfoDictionary_Title] { t.title = s }
+        if t.artist.isEmpty, let s = info[kAFInfoDictionary_Artist] { t.artist = s }
+        if t.album.isEmpty, let s = info[kAFInfoDictionary_Album] { t.album = s }
+        return t
+    }
+
+    private static func fileInfo(_ url: URL) -> [String: String] {
+        var file: AudioFileID?
+        guard AudioFileOpenURL(url as CFURL, .readPermission, 0, &file) == noErr, let file else { return [:] }
+        defer { AudioFileClose(file) }
+        var dict: Unmanaged<CFDictionary>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFDictionary>?>.size)
+        guard AudioFileGetProperty(file, kAudioFilePropertyInfoDictionary, &size, &dict) == noErr,
+              let d = dict?.takeRetainedValue() as? [String: Any] else { return [:] }
+        return d.compactMapValues { ($0 as? String).flatMap { $0.isEmpty ? nil : $0 } }
+    }
+}

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AudioManager</title><link rel="stylesheet" href="/style.css">
+</head>
+<body data-page="mac">
+<div class="desk">
+  <div class="bar">
+    <input type="search" id="search" placeholder="Search songs, artists, folders" aria-label="Search">
+    <button id="play-all">Play all</button>
+    <span id="count" class="dim"></span>
+    <span class="gap"></span>
+    <span id="sync-msg" class="dim cut" role="status"></span><button id="sync" title="Cuts and song titles, never the recordings">Sync</button>
+    <button id="update" class="main" hidden></button>
+    <button id="folders-btn">Folders…</button>
+    <button id="remote-btn">Phone remote…</button>
+  </div>
+  <main class="scroll" id="tracks"></main>
+  <aside class="scroll" id="queue-pane">
+    <header><strong>Queue</strong><button class="plain" id="clear">Clear</button></header>
+    <div id="queue"></div>
+  </aside>
+  <footer class="foot">
+    <div><div id="title" class="cut"></div><div id="artist" class="cut dim"></div><div id="error" class="error" role="status"></div></div>
+    <div>
+      <div class="controls"><button class="plain" id="shuffle">Shuffle</button><button id="previous">Previous</button><button id="play" class="main">Play</button><button id="next">Next</button><button class="plain" id="repeat">Repeat</button></div>
+      <div class="time"><span id="pos" class="num dim">0:00</span><input type="range" id="seek" min="0" max="1" step="0.1" value="0" aria-label="Position"><span id="dur" class="num dim">0:00</span></div>
+    </div>
+    <label class="vol"><span class="dim">Volume</span><input type="range" id="volume" min="0" max="1" step="0.01"></label>
+  </footer>
+</div>
+<div id="split" class="split" hidden>
+  <div class="bar"><button id="split-back">Back</button><strong id="split-name" class="cut"></strong><span id="split-msg" class="dim" role="status"></span><span class="gap"></span>
+    <button id="split-play">Play</button></div>
+  <canvas id="overview" height="50" aria-label="Whole recording"></canvas>
+  <canvas id="detail" height="170" aria-label="Zoomed waveform"></canvas>
+  <div class="bar tools"><button id="zoom-in">Zoom in</button><button id="zoom-out">Zoom out</button><button id="cut-here">Split at playhead</button><button id="new-song">New song at playhead</button><span class="gap"></span>
+    <label>Fewer cuts <input type="range" id="sens" min="0" max="1" step="0.05" value="0.5" aria-label="Sensitivity"> More cuts</label>
+    <label>Shortest song <select id="min-song"><option value="20">20 s</option><option value="60" selected>1 min</option><option value="120">2 min</option></select></label>
+    <button id="detect">Find songs</button></div>
+  <div class="scroll" id="songs"></div>
+  <div class="bar tools end"><label>Artist <input id="s-artist"></label><label>Album <input id="s-album"></label><button id="titles">Suggest titles</button><button id="setlist-btn">Paste setlist…</button><span class="gap"></span>
+    <select id="format" aria-label="Format"></select><button id="export" class="main">Export songs</button></div>
+</div>
+<dialog id="titles-dlg"><strong>Suggest titles</strong>
+  <p>This Mac listens to the words sung in each song, then looks up short phrases on <b>lrclib.net</b>, a free lyrics database, to find songs whose lyrics fit. The recording itself is never sent.</p>
+  <p id="model-note">The first time, a speech model is downloaded (574 MB).</p>
+  <p class="dim">It can't find instrumentals, or songs whose title isn't sung.</p>
+  <div class="ends"><button data-close>Cancel</button><button class="main" id="titles-ok">Suggest titles</button></div></dialog>
+<dialog id="setlist-dlg"><strong>Paste the setlist</strong><p class="dim">One title per line, in the order played. They go to the ticked songs from the first one down.</p><textarea id="setlist" rows="12"></textarea>
+  <div class="ends"><button data-close>Cancel</button><button class="main" id="setlist-ok">Use these titles</button></div></dialog>
+<dialog id="folders-dlg"><strong>Folders in the library</strong><p class="dim">Audio files in these folders and their subfolders. Files are never changed.</p><div id="folders"></div>
+  <div class="ends"><span><button id="add-folder">Add folder…</button> <button id="rescan">Rescan</button></span><button class="main" data-close>Done</button></div></dialog>
+<dialog id="remote-dlg"><strong>Phone remote</strong><div id="remote"></div>
+  <div class="ends"><button id="reset-remote">Unpair all phones…</button><button class="main" data-close>Done</button></div></dialog>
+<script src="/app.js"></script>
+<script src="/split.js"></script>
+</body>
+</html>

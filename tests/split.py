@@ -1,0 +1,64 @@
+import json,subprocess,sys,time,urllib.request,urllib.error,os,shutil,hashlib,array
+arch,port,A=sys.argv[1:4]; W=f"{A}/work-{arch}"; shutil.rmtree(W,ignore_errors=True); shutil.copytree(A+"/Concerts",W+"/Concerts")
+APP=os.path.join(os.path.dirname(os.path.abspath(__file__)),"..",os.environ.get("OUT","build"),"AudioManager.app/Contents/MacOS/AudioManager")
+B=f"http://127.0.0.1:{port}"; F=W+"/Concerts"
+p=subprocess.Popen(["arch","-"+arch,APP,"--headless","--mute","--port",port,"--folder",F,"--store",W+"/store","--window-key","win","--phone-key","pho"],stdout=subprocess.PIPE,text=True)
+bad=0
+def ok(n,c,x=""):
+    global bad; bad+=not c; print(arch,"PASS" if c else "FAIL",n,"" if c else str(x)[:600])
+def call(path,body=None,key="win"):
+    r=urllib.request.Request(B+path,data=None if body is None else json.dumps(body).encode(),headers={"X-Key":key})
+    try:
+        with urllib.request.urlopen(r,timeout=20) as f: return f.status,json.load(f)
+    except urllib.error.HTTPError as e: return e.code,json.load(e)
+def pcm(f,*a): return subprocess.run(["ffmpeg","-v","error","-nostdin","-i",f,*a,"-f","s32le","-"],capture_output=True).stdout
+def md(f): return hashlib.md5(open(f,"rb").read()).hexdigest()
+def lib():
+    e=time.time()+20
+    while time.time()<e:
+        s=call("/api/state")[1]
+        if s["libraryRev"]>0 and not s["scanning"]: break
+        time.sleep(.1)
+    return call("/api/library")[1]
+try:
+    p.stdout.readline(); L={t["file"]:t["id"] for t in lib()}; truth=json.load(open(A+"/truth.json")); before={f:md(F+"/"+f) for f in L}
+    for f,key in [("loud.mp3","loud"),("quiet-talk.m4a","talk"),("talk24.wav","talk"),("mono.aiff","loud"),("solid.flac",None)]:
+        i=L[f]; t0=time.time(); call("/api/split/open",{"id":i})
+        while (s:=call("/api/split/status",{"id":i})[1])["step"]!="ready" and time.time()-t0<60 and not s.get("error"): time.sleep(.1)
+        d=call("/api/split/data",{"id":i})[1]; print(arch,f,"measured",round(d["duration"]),"s of audio in",round(time.time()-t0,1),"s")
+        got={x:call("/api/split/detect",{"id":i,"sensitivity":x,"minSong":60})[1] for x in (.2,.5,.8)}
+        for x,g in got.items():
+            r=[[round(q["start"],1),round(q["end"],1)] for q in g]
+            if key:
+                T=truth[key]; good=len(g)==4 and all(abs(a["start"]-b[0])<2.5 and abs(a["end"]-b[1])<4 for a,b in zip(g,T))
+                ok(f"{f} songs at {x}",good,f"got {r} want {[[round(v,1) for v in b] for b in T]}")
+            else: ok(f"{f} no forced cuts at {x}",len(g)==1,r)
+        songs=[{"start":10.013,"end":31.777,"title":"Più / forte: è","include":True},{"start":40,"end":45,"title":"","include":False},{"start":50.5,"end":72.25,"title":"Two","include":True}]
+        for fmt in ("same","m4a"):
+            c,s=call("/api/split/export",{"id":i,"songs":songs,"artist":"The Band","album":"Live","format":fmt})
+            while s.get("step")=="exporting" and not s.get("error"): time.sleep(.1); s=call("/api/split/status",{"id":i})[1]
+            ext={"mp3":"mp3","m4a":"m4a","wav":"wav","aiff":"aiff","flac":"flac"}[f.split(".")[-1]] if fmt=="same" else "m4a"
+            want=["01 Più - forte- è."+ext,"02 Two."+ext]
+            if fmt=="m4a" and f.endswith("m4a"): want=["01 Più - forte- è (2).m4a","02 Two (2).m4a"]
+            ok(f"{f} export {fmt}",s.get("step")=="exported" and s["files"]==want,s)
+            if s.get("step")!="exported": continue
+            for n,q in zip(s["files"],[songs[0],songs[2]]):
+                o=s["folder"]+"/"+n; j=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_format","-show_streams","-of","json",o])); g={k.lower():v for k,v in j["format"].get("tags",{}).items()}
+                ok(f"  {n} length, tags",abs(float(j["format"]["duration"])-(q["end"]-q["start"]))<(.2 if ext=="m4a" else .12) and g.get("title")==q["title"] and g.get("artist")=="The Band" and g.get("album")=="Live",(j["format"],))
+                e=subprocess.run(["ffmpeg","-v","error","-nostdin","-i",o,"-f","null","-"],capture_output=True,text=True).stderr
+                ok("  decodes cleanly",not e or (ext=="mp3" and len(e.splitlines())<3),e)
+                if ext in("wav","aiff","flac"):
+                    st=j["streams"][0]; r=int(st["sample_rate"]); a,b=int(q["start"]*r),int(q["end"]*r)
+                    src=pcm(F+"/"+f)[a*4*st["channels"]:b*4*st["channels"]]; out=pcm(o)
+                    ok(f"  sample-exact ({st['codec_name']} {st.get('bits_per_raw_sample') or st['bits_per_sample']} bit)",src==out,(len(src),len(out)))
+    after=lib(); time.sleep(.5); after=lib(); x=[t for t in after if t["folder"].endswith(" - songs")]
+    ok("exports appear in library with tags",len(x)==20 and all(t["artist"]=="The Band" and t["title"] in("Two","Più / forte: è") for t in x),(len(x),[t for t in x if t["artist"]!="The Band"]))
+    ok("originals untouched",all(md(F+"/"+f)==h for f,h in before.items()))
+    ok("cuts remembered",len(call("/api/split/data",{"id":L["solid.flac"]})[1]["saved"]["songs"])==3)
+    call("/api/split/open",{"id":L["loud.mp3"]}); e=time.time()+20
+    while (s:=call("/api/split/status",{"id":L["loud.mp3"]})[1])["step"]!="ready" and time.time()<e: time.sleep(.1)
+    ok("reopened after export",s["step"]=="ready",s); i=L["loud.mp3"]
+    ok("phone can't split",call("/api/split/export",{"id":i},"pho")[0]==403)
+    ok("bad times refused",call("/api/split/export",{"id":i,"songs":[{"start":5,"end":2,"title":"","include":True}],"artist":"","album":""})[0]==400)
+finally: p.terminate(); p.wait(5)
+print(arch,"failures:",bad); sys.exit(bad>0)

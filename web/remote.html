@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<title>AudioManager remote</title><link rel="stylesheet" href="/style.css">
+</head>
+<body data-page="phone">
+<div class="phone">
+  <div id="error" class="error" role="status"></div>
+  <div class="now-box"><h1 id="title"></h1><div id="artist" class="dim"></div></div>
+  <div class="time"><span id="pos" class="num dim">0:00</span><input type="range" id="seek" min="0" max="1" step="0.1" value="0" aria-label="Position"><span id="dur" class="num dim">0:00</span></div>
+  <div class="controls"><button id="previous">Previous</button><button id="play" class="main">Play</button><button id="next">Next</button></div>
+  <div class="controls"><button class="plain" id="shuffle">Shuffle</button><button class="plain" id="repeat">Repeat</button></div>
+  <label class="vol"><span class="dim">Volume</span><input type="range" id="volume" min="0" max="1" step="0.01"></label>
+  <div class="tabs"><button id="tab-library" class="on">Library</button><button id="tab-queue">Queue</button></div>
+  <section id="library-pane"><input type="search" id="search" placeholder="Search" aria-label="Search"><div id="tracks"></div></section>
+  <section id="queue-pane" hidden><div id="queue"></div><p><button id="clear">Clear queue</button></p></section>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>
