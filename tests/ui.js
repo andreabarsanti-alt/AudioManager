@@ -40,6 +40,13 @@ async function page(url,w,h){const t=await(await fetch("http://127.0.0.1:18752/j
  await p.ev(`document.querySelector("#editions button").click()`);ok("record placed",await p.until(`S.songs.length===4&&S.songs[3].title==="Track 4"&&$("s-album").value==="Disco"&&!$("export").disabled`),await p.ev(`[$("split-msg").textContent,S.songs]`));
  ok("record cuts",await p.ev(`Math.abs(S.songs[0].start-14)<3&&S.songs[3].track===4&&!!$("split-msg").querySelector("select")`),await p.ev("S.songs"));await p.shot(S+"/placed.png");
  await p.ev(B("Undo")+".click()");ok("undo",await p.ev(`S.songs[3].title==="Delta"&&S.songs[0].start===15.5&&$("s-album").value==="loud"`),await p.ev("S.songs"));
+ await p.ev(`$("split-back").click();$("search").value="songs";$("search").oninput()`);ok("exported songs listed",await p.until(`document.querySelectorAll("#tracks .row").length===4`));
+ await p.ev(B("Tags…")+".click()");ok("tag editor, the album ticked",await p.until(`T?.files.length===4&&T.files.every(f=>f.on)&&$("tag-album").value==="loud"&&$("tags-save").disabled`),await p.ev(`[T,$("tags-msg").textContent]`));
+ await p.ev(`$("tags-record").click();$("r-record").value="Disco";$("r-search").click()`);await p.until(`document.querySelectorAll("#editions button").length===1`);
+ await p.ev(`document.querySelector("#editions button").click()`);ok("files matched",await p.until(`T.files.map(f=>f.tags.title+f.tags.track).join()==="Track 11/4,Track 22/4,Track 33/4,Track 44/4"&&$("tag-albumArtist").value==="Band"`),await p.ev(`[T,$("tags-msg").textContent]`));await p.shot(S+"/tags.png");
+ await p.ev(`$("tag-year").value="1980";$("tag-year").oninput({target:$("tag-year")});$("tags-save").click()`);ok("tags saved",await p.until(`$("tags-msg").textContent.startsWith("Tags saved in 4 files")&&T.files.every(f=>f.was.year==="1980"&&f.was.album==="Disco")&&$("tags-save").disabled`),await p.ev(`[T,$("tags-msg").textContent]`));
+ await p.ev(B("Undo")+".click()");ok("tags undone",await p.until(`$("tags-msg").textContent.startsWith("The earlier")&&T.files[0].was.title==="Alpha"&&T.files[0].was.year===""&&T.files[0].was.album==="loud"`),await p.ev(`[T,$("tags-msg").textContent]`));
+ await p.ev(`$("tags-back").click();$("search").value="";$("search").oninput()`);
  const q=await page("http://127.0.0.1:18751/remote#pho",390,844);ok("phone lists",await q.until(`document.querySelectorAll("#tracks .row").length===9`));
  await q.ev(`document.querySelector("#tracks .open").click()`);ok("phone plays",await q.until(`state.playing`));await q.ev(`act("pause")`);await q.shot(S+"/phone.png");
  ok("phone width fits",await q.ev(`document.documentElement.scrollWidth<=390`));ok("no page errors",!p.errs.length&&!q.errs.length,[p.errs,q.errs]);

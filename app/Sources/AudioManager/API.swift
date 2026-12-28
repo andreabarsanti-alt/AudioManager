@@ -7,6 +7,7 @@ final class API: @unchecked Sendable {
     let library: Library
     let player: Player
     let splitter = Splitter()
+    let tagEditor: TagEditor
     let webDir: URL
     let windowKey = Settings.shared.arg("--window-key") ?? randomToken()
     var port: UInt16 = 0
@@ -17,6 +18,7 @@ final class API: @unchecked Sendable {
 
     init(library: Library, player: Player, webDir: URL) {
         self.library = library; self.player = player; self.webDir = webDir
+        tagEditor = TagEditor(library: library, splitter: splitter)
         if phoneKey.isEmpty { phoneKey = Settings.shared.arg("--phone-key") ?? randomToken() }
     }
 
@@ -27,6 +29,7 @@ final class API: @unchecked Sendable {
 
     private static let pages = ["/": ("index.html", "text/html; charset=utf-8"), "/remote": ("remote.html", "text/html; charset=utf-8"),
                                 "/app.js": ("app.js", "text/javascript; charset=utf-8"), "/split.js": ("split.js", "text/javascript; charset=utf-8"),
+                                "/tags.js": ("tags.js", "text/javascript; charset=utf-8"),
                                 "/style.css": ("style.css", "text/css; charset=utf-8")]
 
     func handle(_ r: Request) -> Response {
@@ -75,6 +78,7 @@ final class API: @unchecked Sendable {
             case ("GET", "/api/remote"): return try json(remote())
             case ("POST", "/api/remote/reset"): phoneKey = randomToken(); return try json(remote())
             case ("POST", let p) where p.hasPrefix("/api/split/"): return try split(String(p.dropFirst(11)), body, r.body)
+            case ("POST", let p) where p.hasPrefix("/api/tags/"): return try tags(String(p.dropFirst(10)), body, r.body)
             default: return .error(404, "Not found")
             }
         } catch { return .error(400, error.localizedDescription) }
@@ -111,6 +115,18 @@ final class API: @unchecked Sendable {
         case "remove": player.remove(try need(key))
         case "clear": player.clear()
         default: throw AppError("Unknown action")
+        }
+    }
+
+    private func tags(_ what: String, _ b: [String: Any], _ raw: Data) throws -> Response {
+        switch what {
+        case "open": return try json(tagEditor.open(b["id"] as? String ?? ""))
+        case "status": return try json(tagEditor.status)
+        case "search": return try json(tagEditor.search(artist: b["artist"] as? String ?? "", record: b["record"] as? String ?? ""))
+        case "edition": return try json(tagEditor.edition(raw))
+        case "stop": tagEditor.stop(); return try json(["ok": true])
+        case "save": return try json(tagEditor.save(raw))
+        default: return .error(404, "Not found")
         }
     }
 

@@ -11,7 +11,7 @@ System Settings > Privacy & Security > **Open Anyway**. Later versions install f
 
 ## Player
 
-- **Folders…** adds folders of audio (MP3, M4A/AAC, WAV, AIFF, FLAC, CAF, and QTA from Voice Memos). Playing and splitting never change these files.
+- **Folders…** adds folders of audio (MP3, M4A/AAC, WAV, AIFF, FLAC, CAF, and QTA from Voice Memos). Playing and splitting never change these files; only **Tags…** does, when you save.
 - Queue, shuffle, repeat, media keys. Closing the window keeps the music and the phone remote going; Quit ends them.
 - **Phone remote…** shows a code to scan with the phone, on the same Wi-Fi. The phone can control playback only.
   If the Mac's address changes, scan again. The connection is plain HTTP: use it on networks you trust.
@@ -50,6 +50,18 @@ the recording, "<recording> - songs"; nothing is overwritten.
   never sing their title usually get no suggestion.
 - Songs you export with a title are remembered, and recognised in later recordings.
 - Intel Macs take much longer: expect a minute or more per song.
+
+## Tags
+
+**Tags…** on a file opens the files of its folder, with those of the same album ticked:
+
+- Change title, artist and track number in the list. The fields above it change artist, album, album artist and year in
+  all the ticked files.
+- **Find on MusicBrainz…** looks up a record, vinyl editions first, and matches the ticked files to its tracks by title,
+  length and number. Check the matches, or pick others in the list.
+- Nothing is written until **Save**. The sound stays exactly the same, and so do pictures and all other tags. **Undo**,
+  next to the message after saving, puts the earlier tags back.
+- For MP3, M4A/M4B, WAV, AIFF and FLAC. Not for QTA, CAF and AAC files.
 
 ## Sync between Macs
 

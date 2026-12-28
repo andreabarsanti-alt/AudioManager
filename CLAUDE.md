@@ -9,7 +9,7 @@ Swift package in `app/`, pages in `web/` (plain JS, no build step).
 ## Rules
 
 - Sound quality comes first (Andrea, 2026-12-28): never add a lossy encode the user didn't pick.
-- Originals are only read. Exports never overwrite.
+- The sound in an original never changes. Only the tag editor writes to existing files, when the user saves. Exports never overwrite.
 - Works with any recording: don't tune to one person's files, and no link to the Repertoire app (Andrea, 2026-12-28).
 - The code is public: no recordings, transcripts, personal paths or data repository URL in it.
 - API calls that touch files are for the Mac window only; the phone's key allows playback only.

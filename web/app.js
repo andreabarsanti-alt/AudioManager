@@ -74,7 +74,7 @@ function drawTracks() {
     const r = phone
       ? el("div", { className: "row" }, el("button", { className: "open", onclick: play }, el("div", { className: "cut", textContent: t.title }), el("small", { className: "dim cut", textContent: [t.artist || t.folder, clock(t.duration)].join(" · ") })), add)
       : el("div", { className: "row" }, el("button", { className: "open cut", textContent: t.title, title: t.file, onclick: play }), el("span", { className: "cut", textContent: t.artist }), el("span", { className: "cut dim", textContent: t.album || t.folder }), el("span", { className: "num dim", textContent: clock(t.duration) }),
-          el("span", {}, next, " ", add, " ", el("button", { textContent: "Split…", onclick: () => openSplit(t) }), " ", el("button", { textContent: "Show", title: "Show in Finder", onclick: () => api("reveal", { id: t.id }).catch(fail) })));
+          el("span", {}, next, " ", add, " ", el("button", { textContent: "Split…", onclick: () => openSplit(t) }), " ", el("button", { textContent: "Tags…", onclick: () => openTags(t) }), " ", el("button", { textContent: "Show", title: "Show in Finder", onclick: () => api("reveal", { id: t.id }).catch(fail) })));
     r.dataset.id = t.id; return r;
   });
   if (shown.length > LIMIT) rows.push(el("p", { className: "dim empty", textContent: `${shown.length - LIMIT} more: search to narrow the list.` }));

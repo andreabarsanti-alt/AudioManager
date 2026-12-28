@@ -3,7 +3,7 @@ import Foundation
 /// One edition of a record, as listed by MusicBrainz.
 struct Edition: Codable { var id: String; var title: String; var artist: String; var about: String }
 
-struct RecordTrack { var title: String; var number: Int; var side: String; var seconds: Double? }
+struct RecordTrack { var title: String; var artist: String; var number: Int; var label: String; var side: String; var seconds: Double? }
 
 /// A record's tracks placed on a recording.
 struct Placed: Codable {
@@ -54,13 +54,15 @@ enum Records {
 
     private struct Credit: Decodable { var name: String; var joinphrase: String? }
     private struct Label: Decodable { struct Name: Decodable { var name: String? }; var label: Name? }
-    private struct Track: Decodable { struct Recording: Decodable { var length: Double? }; var title: String; var number: String?; var length: Double?; var recording: Recording? }
+    private struct Track: Decodable { struct Recording: Decodable { var length: Double? }; var title: String; var number: String?; var length: Double?; var recording: Recording?; var credit: [Credit]?
+        enum CodingKeys: String, CodingKey { case title, number, length, recording, credit = "artist-credit" } }
     private struct Medium: Decodable { var position: Int?; var format: String?; var tracks: [Track]?; var count: Int?
         enum CodingKeys: String, CodingKey { case position, format, tracks, count = "track-count" } }
     private struct Release: Decodable { var id: String; var title: String; var date: String?; var country: String?; var disambiguation: String?
         var credit: [Credit]?; var labels: [Label]?; var media: [Medium]?
         enum CodingKeys: String, CodingKey { case id, title, date, country, disambiguation, media, credit = "artist-credit", labels = "label-info" }
-        var artist: String { (credit ?? []).map { $0.name + ($0.joinphrase ?? "") }.joined() } }
+        var artist: String { Records.names(credit) } }
+    private static func names(_ c: [Credit]?) -> String { (c ?? []).map { $0.name + ($0.joinphrase ?? "") }.joined() }
     private struct Found: Decodable { var releases: [Release] }
 
     /// Vinyl editions first; any edition when there is none on vinyl.
@@ -87,7 +89,7 @@ enum Records {
         return []
     }
 
-    static func tracks(_ id: String, cancelled: () -> Bool) async throws -> (artist: String, album: String, tracks: [RecordTrack]) {
+    static func tracks(_ id: String, cancelled: () -> Bool) async throws -> (artist: String, album: String, year: String, tracks: [RecordTrack]) {
         guard UUID(uuidString: id) != nil else { throw AppError("Unknown record.") }
         let d = try await service.get("release/" + id, ["inc": "recordings artist-credits"], cancelled: cancelled)
         let r = try JSONDecoder().decode(Release.self, from: d)
@@ -96,12 +98,12 @@ enum Records {
             for t in m.tracks ?? [] {
                 // "A1", "ONE 1" or "AA": the side is what comes before the last digits. Plain numbers don't tell it.
                 let side = (t.number ?? "").replacingOccurrences(of: #"[\s.\-]*\d*[a-z]?$"#, with: "", options: .regularExpression)
-                out.append(RecordTrack(title: t.title, number: out.count + 1, side: "\(i + 1)/\(side)",
+                out.append(RecordTrack(title: t.title, artist: t.credit?.isEmpty == false ? names(t.credit) : r.artist, number: out.count + 1, label: t.number ?? "\(out.count + 1)", side: "\(i + 1)/\(side)",
                                        seconds: (t.length ?? t.recording?.length).flatMap { $0 > 5000 ? $0 / 1000 : nil }))
             }
         }
         guard !out.isEmpty else { throw AppError("This edition has no track list. Choose another one.") }
-        return (r.artist, r.title, out)
+        return (r.artist, r.title, String((r.date ?? "").prefix(4)), out)
     }
 
     // MARK: placing the tracks

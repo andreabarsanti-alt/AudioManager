@@ -44,6 +44,18 @@ How AudioManager works and why. Files are in `app/Sources/AudioManager/` unless 
 - Without all the track lengths, only titles go to the songs already cut.
 - `Song.track` keeps the record's number. Export uses these numbers only when every ticked song has a different one.
 
+## Tags
+
+- `TagFile` reads and writes tags in existing files; `Tags` only writes them in new exports. A change is written to a
+  temporary file next to the original, the sound in both is compared byte by byte, and only then is the file replaced.
+- Frames, atoms and chunks it doesn't know are copied as they are. An unexpected structure is refused, never repaired.
+- M4A: the sound must not move, as the index points into it. A changed index goes to the end of the file and leaves
+  free space where it was.
+- `DataFolder.keepingCuts`: new tags change the key a recording is known by, so its cuts are filed under the new key too.
+  The old ones stay, for copies of the recording on other Macs.
+- `TagEditor.match` pairs files and tracks by title, length (±5%) and number, for the best total. The user checks it.
+- The search dialog is shared with vinyl records: `openRecord` in `web/split.js`. The editor is `web/tags.js`.
+
 ## Suggesting titles
 
 1. `Speech` (whisper.cpp) hears the words, in separate 30 s pieces: otherwise it loops after instrumentals.
@@ -66,4 +78,4 @@ How AudioManager works and why. Files are in `app/Sources/AudioManager/` unless 
 
 `tests/run.sh` checks Apple silicon and Intel at the same time, without sound, on audio made by `make-concerts.sh`:
 `player.py`, `split.py` (cuts, exports, fades), `vinyl.py` (a made-up record, with a stand-in for MusicBrainz),
-`qta.py`, `sync.py` (makes its own repository) and `ui.js` (pages).
+`tags.py` (every format, sound and other tags unchanged), `qta.py`, `sync.py` (makes its own repository) and `ui.js` (pages).

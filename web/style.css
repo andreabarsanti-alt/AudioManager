@@ -87,3 +87,10 @@ textarea { width: 100%; font: inherit; color: inherit; background: var(--bg); bo
 #record-form button { justify-self: end; }
 #editions { max-height: 300px; overflow-y: auto; }
 #editions button { display: grid; width: 100%; text-align: left; margin-bottom: 6px; }
+
+/* Tags */
+#tag-rows .row { grid-template-columns: 24px 64px minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.2fr) 56px; }
+#tag-rows .file, #tag-rows select { min-width: 0; max-width: 100%; }
+#tag-rows .changed { border-color: var(--accent); }
+#tags .tools input:not([type]) { width: 150px; }
+#tags #tag-year { width: 64px; }

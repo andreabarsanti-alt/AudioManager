@@ -63,5 +63,5 @@ struct Tags {
     }
 }
 
-private func be32(_ n: Int) -> Data { Data([24, 16, 8, 0].map { UInt8(n >> $0 & 255) }) }
-private func le32(_ n: Int) -> Data { Data([0, 8, 16, 24].map { UInt8(n >> $0 & 255) }) }
+func be32(_ n: Int) -> Data { Data([24, 16, 8, 0].map { UInt8(n >> $0 & 255) }) }
+func le32(_ n: Int) -> Data { Data([0, 8, 16, 24].map { UInt8(n >> $0 & 255) }) }

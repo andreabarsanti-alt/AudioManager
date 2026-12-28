@@ -62,6 +62,7 @@ final class Splitter: @unchecked Sendable {
         guard let j = jobs[id], j.error == nil else { return false }
         return ["exporting", "model", "titles", "searching", "placing"].contains(j.step)
     }
+    func working(_ id: String) -> Bool { locked { busy(id) } }
     var listening: Bool { locked { jobs.values.contains { $0.error == nil && ["model", "titles"].contains($0.step) } } }
     func stop(_ id: String) { locked { _ = stopping.insert(id) } }
 

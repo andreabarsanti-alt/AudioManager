@@ -209,15 +209,23 @@ async function recordWork(more, busy) {
   }
 }
 const recordNote = (t, bad) => { $("r-msg").textContent = t; $("r-msg").classList.toggle("error", !!bad); };
-$("record-btn").onclick = () => { $("r-artist").value ||= $("s-artist").value; recordNote(""); $("record-dlg").showModal(); $("r-record").focus(); };
-$("record-dlg").addEventListener("close", () => { if ($("r-search").disabled) { recordJob++; splitApi("stop").catch(() => {}); } });
+// The search is shared with the tag editor. recordFor: what it is for, how to search and stop, and what to do with the edition.
+let recordFor = null;
+function openRecord(use) {
+  recordFor = use; $("r-about").textContent = use.about; $("editions").replaceChildren(); recordNote("");
+  $("r-record").value = use.record || ""; $("r-artist").value = use.artist || "";
+  $("record-dlg").showModal(); $("r-record").focus();
+}
+$("record-btn").onclick = () => openRecord({ about: "titles, and the track lengths to place the cuts", artist: $("s-artist").value,
+  search: (names, busy) => recordWork(names, busy), stop: () => splitApi("stop"), pick: id => placeRecord(id, "") });
+$("record-dlg").addEventListener("close", () => { if ($("r-search").disabled) { recordJob++; recordFor.stop().catch(() => {}); } });
 $("record-form").onsubmit = async e => {
   e.preventDefault(); $("editions").replaceChildren(); $("r-search").disabled = true;
   try {
-    const j = await recordWork({ record: $("r-record").value, artist: $("r-artist").value }, () => recordNote("Searching… MusicBrainz is often busy, so this can take a while."));
+    const j = await recordFor.search({ record: $("r-record").value, artist: $("r-artist").value }, () => recordNote("Searching… MusicBrainz is often busy, so this can take a while."));
     if (j?.editions) {
       recordNote(j.editions.length ? "Choose your edition. If unsure, any with the same tracks will do." : "Nothing found. Check the spelling, or leave the artist empty.");
-      $("editions").replaceChildren(...j.editions.map(x => el("button", { onclick: () => { $("record-dlg").close(); placeRecord(x.id, ""); } },
+      $("editions").replaceChildren(...j.editions.map(x => el("button", { onclick: () => { $("record-dlg").close(); recordFor.pick(x.id); } },
         el("span", { textContent: `${x.title} – ${x.artist}` }), el("small", { className: "dim", textContent: x.about }))));
     }
   } catch (x) { recordNote(x.message, true); }

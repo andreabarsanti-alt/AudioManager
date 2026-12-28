@@ -69,6 +69,18 @@ final class DataFolder: @unchecked Sendable {
         }
         commitSoon("Cuts of \(s.file)")
     }
+    /// Changing a file's tags changes what it is known by: its cuts are filed under the new key too. The old ones stay, for a
+    /// copy of the recording elsewhere.
+    func keepingCuts(_ id: String, _ url: URL, change: () throws -> Void) throws {
+        try locked {
+            adopt(id, url)
+            let before = try file(url), fm = FileManager.default
+            try change()
+            guard fm.fileExists(atPath: before.path) else { return }
+            let after = try file(url)
+            if !fm.fileExists(atPath: after.path) { try fm.copyItem(at: before, to: after); commitSoon("Cuts of \(url.lastPathComponent)") }
+        }
+    }
     /// The first builds filed cuts by the recording's path.
     func adopt(_ id: String, _ url: URL) {
         let old = Self.local.appendingPathComponent("splits/\(id).json")

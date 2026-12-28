@@ -12,7 +12,7 @@ struct Track: Codable {
     var file: String
 }
 
-/// The audio files in the folders the user picked. Files are only read. Tags are cached by path, size and date.
+/// The audio files in the folders the user picked. Only the tag editor changes files. Tags are cached by path, size and date.
 final class Library: @unchecked Sendable {
     static let extensions: Set<String> = ["mp3", "m4a", "m4b", "aac", "wav", "aif", "aiff", "aifc", "flac", "caf", "qta"]
 

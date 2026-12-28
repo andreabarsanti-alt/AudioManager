@@ -44,6 +44,12 @@
     <span class="out"><label>Fade in <select id="fade-in"><option value="0">Off</option><option value="0.5">0.5 s</option><option value="1">1 s</option><option value="2">2 s</option><option value="3">3 s</option><option value="5">5 s</option><option value="10">10 s</option></select></label><label>Fade out <select id="fade-out"><option value="0">Off</option><option value="0.5">0.5 s</option><option value="1">1 s</option><option value="2">2 s</option><option value="3">3 s</option><option value="5">5 s</option><option value="10">10 s</option></select></label>
     <select id="format" aria-label="Format"></select><button id="export" class="main">Export songs</button></span></div>
 </div>
+<div id="tags" class="split" hidden>
+  <div class="bar"><button id="tags-back">Back</button><strong id="tags-name" class="cut"></strong><span id="tags-msg" class="dim" role="status"></span></div>
+  <div class="bar tools"><label><input type="checkbox" id="tags-all"> All</label><label>Artist <input id="tag-artist"></label><label>Album <input id="tag-album"></label><label>Album artist <input id="tag-albumArtist"></label><label>Year <input id="tag-year"></label>
+    <span class="out"><button id="tags-record">Find on MusicBrainz…</button><button id="tags-save" class="main">Save</button></span></div>
+  <div class="scroll" id="tag-rows"></div>
+</div>
 <dialog id="titles-dlg"><strong>Suggest titles</strong>
   <p>This Mac listens to the words sung in each song, then looks up short phrases on <b>lrclib.net</b>, a free lyrics database, to find songs whose lyrics fit. The recording itself is never sent.</p>
   <p id="model-note">The first time, a speech model is downloaded (574 MB).</p>
@@ -51,8 +57,8 @@
   <div class="ends"><button data-close>Cancel</button><button class="main" id="titles-ok">Suggest titles</button></div></dialog>
 <dialog id="setlist-dlg"><strong>Paste the setlist</strong><p class="dim">One title per line, in the order played. They go to the ticked songs from the first one down.</p><textarea id="setlist" rows="12"></textarea>
   <div class="ends"><button data-close>Cancel</button><button class="main" id="setlist-ok">Use these titles</button></div></dialog>
-<dialog id="record-dlg"><strong>Vinyl record</strong>
-  <p>Finds the track list on <b>musicbrainz.org</b>, a free music database, and uses the track lengths to place the cuts. Only the names you type are sent, never the recording.</p>
+<dialog id="record-dlg"><strong>Find a record</strong>
+  <p>Finds the track list on <b>musicbrainz.org</b>, a free music database, and uses it for the <span id="r-about"></span>. Only the names you type are sent, never the recording.</p>
   <form id="record-form"><label>Record <input id="r-record" autocomplete="off"></label><label>Artist <input id="r-artist" autocomplete="off"></label><button class="main" id="r-search">Search</button></form>
   <p id="r-msg" class="dim" role="status"></p><div id="editions"></div>
   <div class="ends"><span></span><button data-close>Cancel</button></div></dialog>
@@ -62,5 +68,6 @@
   <div class="ends"><button id="reset-remote">Unpair all phones…</button><button class="main" data-close>Done</button></div></dialog>
 <script src="/app.js"></script>
 <script src="/split.js"></script>
+<script src="/tags.js"></script>
 </body>
 </html>
