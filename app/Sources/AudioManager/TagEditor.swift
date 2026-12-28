@@ -4,7 +4,7 @@ import Foundation
 /// The tag editor: the tags and covers of any files of the library, a record's track list for them, saving, and renaming.
 /// One job at a time.
 final class TagEditor: @unchecked Sendable {
-    struct File: Encodable { var id: String; var file: String; var place: String; var folderId: String; var duration: Double; var tags: TagFields; var cover: String; var problem: String? }
+    struct File: Encodable { var id: String; var file: String; var place: String; var folderId: String; var duration: Double; var tags: TagFields; var cover: String; var quality: Quality; var problem: String? }
     struct Release: Encodable {
         struct Track: Encodable { var title: String; var artist: String; var number: Int; var label: String; var seconds: Double? }
         var artist: String, album: String, year: String, tracks: [Track]
@@ -38,7 +38,7 @@ final class TagEditor: @unchecked Sendable {
         return status
     }
     private func read(_ t: Track, _ url: URL) -> File {
-        var out = File(id: t.id, file: t.file, place: t.place, folderId: t.folderId, duration: t.duration, tags: TagFields(title: t.title, artist: t.artist, album: t.album), cover: "")
+        var out = File(id: t.id, file: t.file, place: t.place, folderId: t.folderId, duration: t.duration, tags: TagFields(title: t.title, artist: t.artist, album: t.album), cover: "", quality: t.quality)
         do {
             let l = try TagFile.look(url); var f = l.tags
             // Known by the player in some other way (an old-style tag).

@@ -2,6 +2,14 @@ import AudioToolbox
 import AVFoundation
 import Foundation
 
+/// How the sound is stored.
+struct Quality: Codable {
+    var format = ""     // "MP3", "AAC", "FLAC"...; empty when unknown
+    var kbps = 0        // of the sound alone, without tags and pictures; the average when it varies
+    var hz = 0
+    var bits = 0        // 0 where there is no such thing (MP3, AAC)
+}
+
 struct Track: Codable {
     var id: String          // hash of the path
     var title: String
@@ -16,6 +24,7 @@ struct Track: Codable {
     var folderId: String    // hash of its path
     var place: String       // its path from the library folder on, such as "Music/Band/Album"
     var file: String
+    var quality = Quality()
 }
 
 /// The audio files in the folders the user picked. Only the tag editor changes files. Tags are cached by path, size and date.
@@ -148,7 +157,8 @@ final class Library: @unchecked Sendable {
             }
         }
         // AVFoundation doesn't report FLAC's tags; AudioToolbox does.
-        let info = fileInfo(url)
+        let (info, sound) = fileInfo(url)
+        t.quality = await quality(url, sound, seconds: t.duration, asset)
         if t.title == url.deletingPathExtension().lastPathComponent, let s = info[kAFInfoDictionary_Title] { t.title = s }
         if t.artist.isEmpty, let s = info[kAFInfoDictionary_Artist] { t.artist = s }
         if t.album.isEmpty, let s = info[kAFInfoDictionary_Album] { t.album = s }
@@ -161,14 +171,44 @@ final class Library: @unchecked Sendable {
         return t
     }
 
-    private static func fileInfo(_ url: URL) -> [String: String] {
+    private static func fileInfo(_ url: URL) -> ([String: String], (format: AudioStreamBasicDescription, bytes: Int)?) {
         var file: AudioFileID?
-        guard AudioFileOpenURL(url as CFURL, .readPermission, 0, &file) == noErr, let file else { return [:] }
+        guard AudioFileOpenURL(url as CFURL, .readPermission, 0, &file) == noErr, let file else { return ([:], nil) }
         defer { AudioFileClose(file) }
+        var f = AudioStreamBasicDescription(), n = UInt32(MemoryLayout<AudioStreamBasicDescription>.size), bytes: UInt64 = 0, m = UInt32(8)
+        let known = AudioFileGetProperty(file, kAudioFilePropertyDataFormat, &n, &f) == noErr && AudioFileGetProperty(file, kAudioFilePropertyAudioDataByteCount, &m, &bytes) == noErr
+        let sound = known ? (f, Int(bytes)) : nil
         var dict: Unmanaged<CFDictionary>?
         var size = UInt32(MemoryLayout<Unmanaged<CFDictionary>?>.size)
         guard AudioFileGetProperty(file, kAudioFilePropertyInfoDictionary, &size, &dict) == noErr,
-              let d = dict?.takeRetainedValue() as? [String: Any] else { return [:] }
-        return d.compactMapValues { ($0 as? String).flatMap { $0.isEmpty ? nil : $0 } }
+              let d = dict?.takeRetainedValue() as? [String: Any] else { return ([:], sound) }
+        return (d.compactMapValues { ($0 as? String).flatMap { $0.isEmpty ? nil : $0 } }, sound)
+    }
+
+    private static func quality(_ url: URL, _ sound: (format: AudioStreamBasicDescription, bytes: Int)?, seconds: Double, _ asset: AVURLAsset) async -> Quality {
+        var q = Quality(), f = sound?.format, rate = sound.map { seconds > 0 ? Double($0.bytes) * 8 / seconds : 0 } ?? 0
+        if f == nil || rate <= 0, let t = try? await asset.loadTracks(withMediaType: .audio).first {
+            // Voice Memos' QTA files are only known to AVFoundation.
+            f = (try? await t.load(.formatDescriptions))?.first?.audioStreamBasicDescription ?? f
+            rate = Double((try? await t.load(.estimatedDataRate)) ?? 0)
+        }
+        guard let f else { return q }
+        let code = f.mFormatID
+        switch code {
+        case kAudioFormatMPEGLayer3: q.format = "MP3"
+        case kAudioFormatMPEG4AAC: q.format = "AAC"
+        case kAudioFormatMPEG4AAC_HE, kAudioFormatMPEG4AAC_HE_V2: q.format = "HE-AAC"
+        case kAudioFormatAppleLossless: q.format = "ALAC"
+        case kAudioFormatFLAC: q.format = "FLAC"
+        case kAudioFormatLinearPCM: q.format = ["aif": "AIFF", "aifc": "AIFF"][url.pathExtension.lowercased()] ?? url.pathExtension.uppercased()
+        default: q.format = String([24, 16, 8, 0].map { Character(UnicodeScalar(UInt8(code >> $0 & 255))) }).trimmingCharacters(in: CharacterSet.alphanumerics.inverted).uppercased()
+        }
+        q.hz = Int(f.mSampleRate)
+        // The lossless formats say their depth in the flags.
+        q.bits = [kAudioFormatAppleLossless, kAudioFormatFLAC].contains(code) ? [1: 16, 2: 20, 3: 24, 4: 32][f.mFormatFlags] ?? 0 : code == kAudioFormatLinearPCM ? Int(f.mBitsPerChannel) : 0
+        q.kbps = Int((rate / 1000).rounded())
+        // An MP3 with a fixed rate: its name, not 319 or 321.
+        if code == kAudioFormatMPEGLayer3, let r = [32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320].first(where: { abs(rate / 1000 - $0) < $0 * 0.012 }) { q.kbps = Int(r) }
+        return q
     }
 }

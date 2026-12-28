@@ -22,7 +22,7 @@ function drawRecordings() {
   const words = wordsOf("split-search"), name = r => r.track?.title || r.path.split("/").pop(), list = recordings.filter(r => words.every(w => `${name(r)} ${r.track?.artist || ""} ${r.path}`.toLowerCase().includes(w)));
   $("split-search").hidden = recordings.length < 8;
   $("split-list").replaceChildren(...list.map(r => {
-    const open = entry(name(r), [r.track ? clock(r.track.duration) : "Not found: is its disk connected?", r.track?.artist, r.path.split("/").slice(0, -1).join("/")].filter(Boolean).join(" · "), r.id, () => openSplit(r.track));
+    const open = entry(name(r), [r.track ? clock(r.track.duration) : "Not found: is its disk connected?", quality(r.track?.quality), r.track?.artist, r.path.split("/").slice(0, -1).join("/")].filter(Boolean).join(" · "), r.id, () => openSplit(r.track));
     open.disabled = !r.track; return el("div", { className: "pick" }, open, el("button", { textContent: "Remove", ariaLabel: `Remove ${name(r)} from the list`, title: "Takes it off this list. The file and its cuts stay.", onclick: () => listRecordings("remove", { id: r.id }) }));
   }), ...(list.length ? [] : [el("div", { className: "empty dim" }, recordings.length ? "Nothing matches the search." : "Add the recordings you want to split into songs, such as a concert or one side of a record.")]));
 }

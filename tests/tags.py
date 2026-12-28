@@ -54,6 +54,9 @@ try:
     want={"title":"Old","artist":"Òld Band","album":"Old LP","track":"3/9","genre":"Rock","comment":"keep me"}
     for n in ("v3.mp3","v4.mp3","end.m4a","start.m4a","a.flac","a.wav","a.aiff"): ok("reads "+n,all(opened[n]["tags"].get(k)==v or n=="a.wav" and k=="track" for k,v in want.items()),opened[n])
     ok("reads old tags",opened["v2.mp3"]["tags"].get("title")=="Old" and opened["unsync.mp3"]["tags"].get("title")=="Old",(opened["v2.mp3"],opened["unsync.mp3"]))
+    for n in good+["a.caf"]:
+        j=[x for x in json.loads(subprocess.check_output(["ffprobe","-v","error","-show_streams","-of","json",F+"/"+n]))["streams"] if x["codec_type"]=="audio"][0]; size=sum(int(x) for x in subprocess.check_output(["ffprobe","-v","error","-select_streams","a:0","-show_entries","packet=size","-of","csv=p=0",F+"/"+n],text=True).replace(",","").split()); kbps=size*8/float(j["duration"])/1000; q=T[n]["quality"]; e=n.split(".")[-1]
+        ok(n+" format and data rate",q["format"]==({"m4a":"ALAC" if j["codec_name"]=="alac" else "AAC"}.get(e) or e.upper()) and abs(q["kbps"]-kbps)<=max(2,kbps*.02) and q["hz"]==int(j["sample_rate"]) and q["bits"]==(0 if j["codec_name"] in("mp3","aac") else 24 if n=="bare.wav" else 16) and opened[n]["quality"]==q,(q,j["codec_name"],round(kbps,1),j["sample_rate"]))
     ok("says what it can't change",all(opened[n].get("problem") for n in names if n not in good) and not any(opened[n].get("problem") for n in good),opened)
     before={n:(sound(F+"/"+n),packets(F+"/"+n),probe(F+"/"+n)) for n in good}; i=T["a.wav"]["id"]; call("split/add",{"paths":[F+"/a.wav"]})
     call("split/open",{"id":i}); call("split/save",{"id":i,"songs":[{"start":1,"end":9,"title":"Cut","include":True}],"artist":"","album":""})

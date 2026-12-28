@@ -58,11 +58,11 @@ $("tag-redo").onclick = () => travel(T.undone, T.done, 1);
 
 const MISSING = { title: "a title", artist: "an artist", album: "an album", track: "a number", year: "a year", genre: "a genre", cover: "a cover" };
 $("tag-show").append(...[["all", "All files"], ["changed", "Changed"], ...Object.entries(MISSING).map(([k, n]) => ["no-" + k, "Without " + n]), ["problem", "Can't be changed"]].map(([value, textContent]) => el("option", { value, textContent })));
-const byField = k => k === "file" ? (a, b) => collator.compare(a.place + "/" + a.file, b.place + "/" + b.file) : k === "length" ? (a, b) => a.duration - b.duration : (a, b) => !value(a, k) - !value(b, k) || collator.compare(value(a, k), value(b, k));
+const byField = k => k === "file" ? (a, b) => collator.compare(a.place + "/" + a.file, b.place + "/" + b.file) : k === "length" ? (a, b) => a.duration - b.duration : k === "kbps" ? (a, b) => a.quality.kbps - b.quality.kbps : k === "format" ? (a, b) => byName(a.quality.format, b.quality.format) || b.quality.kbps - a.quality.kbps : (a, b) => !value(a, k) - !value(b, k) || collator.compare(value(a, k), value(b, k));
 function drawTags() {
   const words = $("tag-find").value.toLowerCase().split(/\s+/).filter(Boolean), show = $("tag-show").value;
   T.list = T.files.filter(f => {
-    const all = FIELDS.map(k => f.tags[k]).join(" ").toLowerCase() + " " + `${f.place}/${f.file}`.toLowerCase();
+    const all = FIELDS.map(k => f.tags[k]).join(" ").toLowerCase() + " " + `${f.place}/${f.file} ${f.quality.format}`.toLowerCase();
     return words.every(w => all.includes(w)) && (show === "all" || (show === "changed" ? ALL.some(k => isChanged(f, k)) : show === "problem" ? f.problem : !value(f, show.slice(3))));
   });
   if (T.sort) { const by = byField(T.sort.k); T.list.sort((a, b) => by(a, b) * (T.sort.down ? -1 : 1)); }
@@ -71,7 +71,7 @@ function drawTags() {
   const all = el("input", { type: "checkbox", id: "tags-all", ariaLabel: "Tick all the files shown", onchange: e => { for (const f of T.list) f.on = e.target.checked && !f.problem; refreshRows(T.list); } });
   const body = el("tbody", {}, ...T.list.slice(0, LIMIT).map(f => { f.row = null; return rowOf(f); }));
   for (const f of T.list.slice(LIMIT)) f.row = null;
-  const table = el("table", {}, el("thead", {}, el("tr", {}, el("th", { className: "c-on" }, all), el("th", { className: "c-cover" }), ...(T.release ? [el("th", { className: "c-match", textContent: "Track of the record" })] : []), ...FIELDS.map(k => head(k, LABEL[k])), head("length", "Length"), head("file", "File"))), body);
+  const table = el("table", {}, el("thead", {}, el("tr", {}, el("th", { className: "c-on" }, all), el("th", { className: "c-cover" }), ...(T.release ? [el("th", { className: "c-match", textContent: "Track of the record" })] : []), ...FIELDS.map(k => head(k, LABEL[k])), head("format", "Format"), head("kbps", "kbps"), head("length", "Length"), head("file", "File"))), body);
   $("tag-rows").replaceChildren(table, ...(T.list.length > LIMIT ? [el("p", { className: "dim about", textContent: `Only the first ${LIMIT} of ${T.list.length} files are listed. The tools change all the ticked ones.` })] : []), ...(T.list.length ? [] : [el("p", { className: "dim empty", textContent: T.files.length ? "No file fits the filter." : "" })]));
   drawPanel();
 }
@@ -80,7 +80,7 @@ function rowOf(f) {
   const pick = !r ? [] : [el("td", { className: "c-match" }, f.problem ? "" : el("select", { ariaLabel: `Track of the record for ${f.file}`, onchange: e => { T.match[f.id] = e.target.value === "" ? undefined : +e.target.value; edit([f], fromRelease); } },
     el("option", { value: "", textContent: "No track" }), ...r.tracks.map((t, n) => el("option", { value: n, selected: T.match[f.id] === n, textContent: `${t.label} ${t.title}${t.seconds ? ` (${clock(t.seconds)})` : ""}` }))))];
   f.row = el("tr", {}, el("td", { className: "c-on" }, el("input", { type: "checkbox", disabled: !!f.problem, ariaLabel: `Tick ${f.file}`, onclick: e => tick_(f, e) })), el("td", { className: "c-cover" }), ...pick, ...FIELDS.map(cell),
-    el("td", { className: "c-length num dim", textContent: clock(f.duration) }), el("td", { className: "c-file dim", title: `${f.place}/${f.file}` }));
+    el("td", { className: "c-format dim", textContent: f.quality.format, title: quality(f.quality) }), el("td", { className: "c-kbps num dim", textContent: f.quality.kbps || "", title: quality(f.quality) }), el("td", { className: "c-length num dim", textContent: clock(f.duration) }), el("td", { className: "c-file dim", title: `${f.place}/${f.file}` }));
   f.row.file = f; fillRow(f); return f.row;
 }
 function fillRow(f) {

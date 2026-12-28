@@ -26,6 +26,8 @@ function fail(e) {
   $("error").textContent = e.status ? e.message : "The Mac is not answering. Is AudioManager open, and the phone on the same Wi-Fi?";
 }
 const clock = s => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`; };
+// "FLAC · 912 kbps · 44.1 kHz · 16 bits"; the short form stops after the rate.
+const quality = (q, short) => !q?.format ? "" : [q.format, q.kbps ? `${q.kbps} kbps` : "", ...(short ? [] : [q.hz ? `${+(q.hz / 1000).toFixed(3)} kHz` : "", q.bits ? `${q.bits} bits` : ""])].filter(Boolean).join(" · ");
 function el(tag, props = {}, ...kids) { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }
 const position = () => !state ? 0 : Math.min(state.duration, state.position + (state.playing ? (performance.now() - stateAt) / 1000 : 0));
 
@@ -34,6 +36,7 @@ function apply(s) {
   state = s; stateAt = performance.now(); connected = true;
   $("title").textContent = s.track ? s.track.title : "Nothing playing";
   $("artist").textContent = s.track ? [s.track.artist, s.track.album || s.track.folder].filter(Boolean).join(" · ") : "";
+  $("quality").textContent = quality(s.track?.quality);
   $("error").textContent = s.error || "";
   $("play").textContent = s.playing ? "Pause" : "Play";
   $("play").disabled = !s.queueLength;

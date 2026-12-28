@@ -17,7 +17,8 @@ The window has three tabs: **Play**, **Split** and **Tags**. Each keeps what is 
 - **Folders…** adds folders of audio (MP3, M4A/AAC, WAV, AIFF, FLAC, CAF, and QTA from Voice Memos). Playing and splitting never change these files; only **Tags** does, when you save.
 - The library shows **Albums** (cover, name, artist and year), **Artists**, **Songs** and **Folders**, on the Mac and on the
   phone. It opens where you left it. **Sort by** puts albums in order of name, artist or year, and on the phone also songs;
-  in Songs on the Mac, click a column's name instead. What has no year comes last.
+  in Songs on the Mac, click a column's name instead. Songs show their format and data rate (kbps, of the sound alone); an album and
+  the song playing also the sample rate and bit depth. What has no year comes last.
 - **More** on a song, or a right-click, has Play next, Add to queue, Go to album, Go to artist, Open in Tags
   and Show in Finder. An artist's albums are closed until you click them.
 - Covers come from the files, or from a `cover.jpg`, `folder.jpg`, `front.jpg` or `album.jpg` (or .png) next to them. Artist, album and year come from

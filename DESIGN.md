@@ -22,6 +22,7 @@ How AudioManager works and why. Files are in `app/Sources/AudioManager/` unless 
 
 - `Library.swift` reads the tags of each file once. Its cache is dropped when `Track` gets a new field, so the first scan
   after such an update reads all files again.
+- `Quality`: the data rate is the size of the sound divided by its length, so covers don't count. It is an average.
 - `web/library.js` groups the files into albums, artists and folders, for both pages. `buildLibrary` runs when the library changed.
 - An album is its name plus its artist: the album artist, or else the artist of more than half of its songs in that folder
   (guests don't split a record). Without either, only files of one folder belong together, so two "Greatest Hits" stay apart.

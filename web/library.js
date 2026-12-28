@@ -21,7 +21,7 @@ function buildLibrary() {
   const add = (map, key, t, make) => { let g = map.get(key); if (!g) map.set(key, g = { key, tracks: [], ...make() }); g.tracks.push(t); return g; };
   const sets = new Map(), albums = new Map(), artists = new Map(), folders = new Map();
   for (const t of tracks) {
-    t.words = `${t.title} ${t.artist} ${t.album} ${t.albumArtist} ${t.year} ${t.place} ${t.file}`.toLowerCase();
+    t.words = `${t.title} ${t.artist} ${t.album} ${t.albumArtist} ${t.year} ${t.place} ${t.file} ${t.quality.format}`.toLowerCase();
     t.of = null;
     add(folders, t.folderId, t, () => ({ name: t.folder, place: t.place }));
     if (plain(t.album)) add(sets, t.folderId + "\0" + plain(t.album), t, () => ({}));
@@ -56,6 +56,7 @@ const ORDER = {      // by its value, and then for equal ones, which always stay
   title: [t => t.title, byName, () => 0], artist: [t => t.artist, byName, (a, b) => byName(a.album, b.album) || inAlbum(a, b)],
   album: [t => t.album, byName, (a, b) => byName(a.of?.artist || "", b.of?.artist || "") || inAlbum(a, b)],
   year: [t => t.year, (a, b) => a - b, (a, b) => byName(a.album, b.album) || byName(a.of?.artist || "", b.of?.artist || "") || inAlbum(a, b)],
+  format: [t => t.quality.format, byName, (a, b) => b.quality.kbps - a.quality.kbps], kbps: [t => t.quality.kbps, (a, b) => a - b, () => 0],
   time: [t => t.duration, (a, b) => a - b, () => 0],
 };
 // Without the value (such as a year): last, in both directions.
@@ -136,35 +137,42 @@ function songRow(t, list, numbered) {
   const play = () => act("playList", { ids: list().map(x => x.id), id: t.id }), number = numbered && t.track ? String(t.track) : "";
   let r;
   if (phone) r = el("div", { className: "row" + (numbered ? " numbered" : "") }, ...(numbered ? [] : [songCover(t)]), el("button", { className: "open", onclick: play }, el("div", { className: "cut", textContent: (number ? number + ". " : "") + t.title }),
-    el("small", { className: "dim cut", textContent: [t.artist || (numbered ? "" : t.folder), ...(numbered ? [] : [t.album, t.year]), clock(t.duration)].filter(Boolean).join(" · ") })), el("button", { textContent: "Add", ariaLabel: `Add ${t.title} to the queue`, onclick: () => act("enqueue", { ids: [t.id] }) }));
+    ...(numbered ? [] : [el("small", { className: "dim cut", textContent: [t.artist || t.folder, t.album, t.year].filter(Boolean).join(" · ") })]),
+    el("small", { className: "dim cut", textContent: [clock(t.duration), quality(t.quality, true), numbered ? t.artist : ""].filter(Boolean).join(" · ") })), el("button", { textContent: "Add", ariaLabel: `Add ${t.title} to the queue`, onclick: () => act("enqueue", { ids: [t.id] }) }));
   else {
     const more = el("button", { className: "plain more", textContent: "More", ariaLabel: `More for ${t.title}`, ariaHasPopup: "menu", onclick: () => { const b = more.getBoundingClientRect(); openMenu(more, b.right - 160, b.bottom + 2, songMenu(t)); } });
     r = el("div", { className: "row" + (numbered ? " numbered" : ""), oncontextmenu: e => { e.preventDefault(); openMenu(more, e.clientX, e.clientY, songMenu(t)); } },
       numbered ? el("span", { className: "num dim", textContent: number }) : songCover(t), el("button", { className: "open cut", textContent: t.title, title: t.file, onclick: play }), el("span", { className: "cut", textContent: t.artist, title: t.artist }),
-      ...(numbered ? [] : [el("span", { className: "cut dim", textContent: t.album || t.folder, title: t.album || t.folder }), el("span", { className: "dim num", textContent: t.year })]), el("span", { className: "num dim", textContent: clock(t.duration) }), more);
+      ...(numbered ? [] : [el("span", { className: "cut dim", textContent: t.album || t.folder, title: t.album || t.folder }), el("span", { className: "dim num", textContent: t.year })]), el("span", { className: "dim cut wide", textContent: t.quality.format, title: quality(t.quality) }), el("span", { className: "num dim wide", textContent: t.quality.kbps || "", title: quality(t.quality) }), el("span", { className: "num dim", textContent: clock(t.duration) }), more);
   }
   r.dataset.id = t.id; return r;
 }
 function columns() {
   const head = (by, name, cls = "") => {
     const on = sort?.by === by;
-    return el("button", { className: "plain " + cls + (on ? " on" : ""), textContent: name + (on ? (sort.down ? " ↓" : " ↑") : ""), title: on && sort.down ? "Back to the order of the folders" : `Sort by ${name.toLowerCase()}`,
+    return el("button", { className: "plain " + cls + (on ? " on" : ""), textContent: name + (on ? (sort.down ? " ↓" : " ↑") : ""), title: on && sort.down ? "Back to the order of the folders" : `Sort by ${by === "kbps" ? "data rate" : name.toLowerCase()}`,
       onclick: () => { sort = !on ? { by, down: false } : sort.down ? null : { by, down: true }; keep("sort", sort); drawTracks(); document.querySelector(`#tracks .columns .${by}`)?.focus({ preventScroll: true }); } });
   };
-  return el("div", { className: "columns" }, el("span"), head("title", "Title", "title"), head("artist", "Artist", "artist"), head("album", "Album", "album"), head("year", "Year", "year"), head("time", "Time", "time"));
+  return el("div", { className: "columns" }, el("span"), head("title", "Title", "title"), head("artist", "Artist", "artist"), head("album", "Album", "album"), head("year", "Year", "year"), head("format", "Format", "format wide"), head("kbps", "kbps", "kbps wide"), head("time", "Time", "time"));
 }
 const entry = (name, about, art, open) => el("button", { className: "entry", onclick: open }, cover(name, art), el("span", {}, el("span", { className: "cut", textContent: name }), el("small", { className: "dim cut", textContent: about })));
 const albumAbout = a => [a.artist || "Unknown artist", a.year].filter(Boolean).join(" · ");
 const artistAbout = a => [a.albums.length ? count(a.albums.length, "album") : "", count(a.tracks.length, "song")].filter(Boolean).join(" · ");
 const tile = a => el("button", { className: "tile", title: a.name, onclick: () => openGroup("albums", a) }, albumCover(a), el("span", { className: "cut", textContent: a.name }), el("small", { className: "dim cut", textContent: albumAbout(a) }));
 
+// What the files of a group have in common: one format, or their names.
+function groupQuality(list) {
+  const all = list.map(t => t.quality).filter(q => q.format), names = [...new Set(all.map(q => q.format))].sort(); if (names.length !== 1) return names.join(", ");
+  const same = k => all.every(q => q[k] === all[0][k]) ? all[0][k] : 0, rates = all.map(q => q.kbps).filter(Boolean), low = Math.min(...rates), high = Math.max(...rates);
+  return [names[0], !rates.length ? "" : low === high ? `${low} kbps` : `${low}–${high} kbps`, quality({ format: "-", hz: same("hz"), bits: same("bits") }).slice(4)].filter(Boolean).join(" · ");
+}
 function drawGroup(at, g) {
   const kind = at.kind;
   const about = { albums: () => albumAbout(g), artists: () => g.albums.length ? count(g.albums.length, "album") : "", folders: () => g.place }[kind]();
   const ids = () => g.tracks.map(t => t.id), out = [el("header", { className: "head" }, ...(kind === "albums" ? [albumCover(g)] : []), el("div", {},
     el("h2", { textContent: g.name || "Unknown artist" }),
     kind === "albums" && g.single ? el("button", { className: "plain link", textContent: about, title: "Show this artist", onclick: () => openGroup("artists", g.tracks[0].owner) }) : el("div", { className: "dim", textContent: about }),
-    el("div", { className: "dim", textContent: `${count(g.tracks.length, "song")}, ${total(g.tracks)}` }),
+    el("div", { className: "dim", textContent: `${count(g.tracks.length, "song")}, ${total(g.tracks)}` }), el("div", { className: "dim", textContent: groupQuality(g.tracks) }),
     el("div", { className: "do" }, el("button", { className: "main", textContent: "Play", onclick: () => act("playList", { ids: ids() }) }), el("button", { textContent: "Add to queue", onclick: () => act("enqueue", { ids: ids() }) }))))];
   let left = LIMIT, disc = 0; const list = () => g.tracks, several = new Set(g.tracks.map(t => t.disc)).size > 1;
   const songs = (some, numbered) => { for (const t of some.slice(0, left)) { if (kind === "albums" && several && t.disc !== disc) out.push(el("h3", { textContent: `Disc ${disc = t.disc}` })); out.push(songRow(t, list, numbered)); } left = Math.max(0, left - some.length); };
