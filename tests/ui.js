@@ -16,8 +16,9 @@ async function page(url,w,h){const t=await(await fetch("http://127.0.0.1:18752/j
  await new Promise(r=>app.stdout.once("data",r));br=spawn(ch,["--remote-debugging-port=18752","--user-data-dir="+W+"/prof","about:blank"]);
  for(let i=0;i<50;i++){try{await fetch("http://127.0.0.1:18752/json/version");break}catch{await sleep(100)}}
  const p=await page("http://127.0.0.1:18751/#win",1100,740),B=t=>`[...document.querySelectorAll("button")].find(b=>b.textContent===${JSON.stringify(t)}&&b.offsetParent)`;
+ ok("albums first",await p.until(`document.querySelectorAll("[data-view]").length===4&&$("views").querySelector(".on")?.textContent==="Albums"&&tracks.length===5`));await p.ev(`setView("songs")`);
  ok("tracks listed",await p.until(`document.querySelectorAll("#tracks .row").length===5`));
- await p.ev(`[...document.querySelectorAll("#tracks .row")].find(r=>r.textContent.includes("loud")).querySelectorAll("button")[3].click()`);
+ await p.ev(`[...document.querySelectorAll("#tracks .row")].find(r=>r.textContent.includes("loud")).querySelector(".more").click()`);await p.ev(B("Split…")+".click()");
  ok("4 songs found",await p.until(`document.querySelectorAll("#songs .row").length===4`),await p.ev(`$("split-msg").textContent`));
  await p.ev(`$("setlist").value="1. Alpha\\n2) Beta\\nGamma\\n\\n4 - Delta";$("setlist-ok").click()`);
  ok("song list and Export visible",await p.ev(`$("detail").offsetHeight===170&&$("songs").clientHeight>200&&$("export").getBoundingClientRect().bottom<=innerHeight`));
@@ -33,7 +34,7 @@ async function page(url,w,h){const t=await(await fetch("http://127.0.0.1:18752/j
  await p.ev(`$("export").click()`);ok("export",await p.until(`$("split-msg").textContent.startsWith("4 songs saved")`,20000),await p.ev(`$("split-msg").textContent`));
  ok("files",fs.readdirSync(W+"/Concerts/loud - songs").sort().join()==="01 Alpha.mp3,02 Beta.mp3,03 Gamma.mp3,04 Delta.mp3",fs.readdirSync(W+"/Concerts/loud - songs"));
  await p.ev(`$("split-back").click()`);ok("new songs in library",await p.until(`document.querySelectorAll("#tracks .row").length===9`));
- await p.ev(`[...document.querySelectorAll("#tracks .row")].find(r=>r.textContent.startsWith("loud")).querySelectorAll("button")[3].click()`);
+ await p.ev(`[...document.querySelectorAll("#tracks .row")].find(r=>r.textContent.startsWith("loud")).querySelector(".more").click()`);await p.ev(B("Split…")+".click()");
  ok("cuts restored",await p.until(`S?.songs.length===4&&S.songs[0].start===15.5&&S.songs[3].title==="Delta"`));
  const nums=`[...document.querySelectorAll("#songs .row")].map(r=>r.children[1].textContent).join()`;ok("numbers",await p.ev(nums)==="1,2,3,4",await p.ev(nums));
  await p.ev(`$("record-btn").click();$("r-record").value="Disco";$("r-search").click()`);ok("record found",await p.until(`document.querySelectorAll("#editions button").length===1`),await p.ev(`$("r-msg").textContent`));await p.shot(S+"/record.png");
@@ -41,13 +42,13 @@ async function page(url,w,h){const t=await(await fetch("http://127.0.0.1:18752/j
  ok("record cuts",await p.ev(`Math.abs(S.songs[0].start-14)<3&&S.songs[3].track===4&&!!$("split-msg").querySelector("select")`),await p.ev("S.songs"));await p.shot(S+"/placed.png");
  await p.ev(B("Undo")+".click()");ok("undo",await p.ev(`S.songs[3].title==="Delta"&&S.songs[0].start===15.5&&$("s-album").value==="loud"`),await p.ev("S.songs"));
  await p.ev(`$("split-back").click();$("search").value="songs";$("search").oninput()`);ok("exported songs listed",await p.until(`document.querySelectorAll("#tracks .row").length===4`));
- await p.ev(B("Tags…")+".click()");ok("tag editor, the album ticked",await p.until(`T?.files.length===4&&T.files.every(f=>f.on)&&$("tag-album").value==="loud"&&$("tags-save").disabled`),await p.ev(`[T,$("tags-msg").textContent]`));
+ await p.ev(`document.querySelector("#tracks .more").click()`);await p.ev(B("Tags…")+".click()");ok("tag editor, the album ticked",await p.until(`T?.files.length===4&&T.files.every(f=>f.on)&&$("tag-album").value==="loud"&&$("tags-save").disabled`),await p.ev(`[T,$("tags-msg").textContent]`));
  await p.ev(`$("tags-record").click();$("r-record").value="Disco";$("r-search").click()`);await p.until(`document.querySelectorAll("#editions button").length===1`);
  await p.ev(`document.querySelector("#editions button").click()`);ok("files matched",await p.until(`T.files.map(f=>f.tags.title+f.tags.track).join()==="Track 11/4,Track 22/4,Track 33/4,Track 44/4"&&$("tag-albumArtist").value==="Band"`),await p.ev(`[T,$("tags-msg").textContent]`));await p.shot(S+"/tags.png");
  await p.ev(`$("tag-year").value="1980";$("tag-year").oninput({target:$("tag-year")});$("tags-save").click()`);ok("tags saved",await p.until(`$("tags-msg").textContent.startsWith("Tags saved in 4 files")&&T.files.every(f=>f.was.year==="1980"&&f.was.album==="Disco")&&$("tags-save").disabled`),await p.ev(`[T,$("tags-msg").textContent]`));
  await p.ev(B("Undo")+".click()");ok("tags undone",await p.until(`$("tags-msg").textContent.startsWith("The earlier")&&T.files[0].was.title==="Alpha"&&T.files[0].was.year===""&&T.files[0].was.album==="loud"`),await p.ev(`[T,$("tags-msg").textContent]`));
  await p.ev(`$("tags-back").click();$("search").value="";$("search").oninput()`);
- const q=await page("http://127.0.0.1:18751/remote#pho",390,844);ok("phone lists",await q.until(`document.querySelectorAll("#tracks .row").length===9`));
+ const q=await page("http://127.0.0.1:18751/remote#pho",390,844);await q.until(`tracks.length===9`);await q.ev(`setView("songs")`);ok("phone lists",await q.until(`document.querySelectorAll("#tracks .row").length===9`));
  await q.ev(`document.querySelector("#tracks .open").click()`);ok("phone plays",await q.until(`state.playing`));await q.ev(`act("pause")`);await q.shot(S+"/phone.png");
  ok("phone width fits",await q.ev(`document.documentElement.scrollWidth<=390`));ok("no page errors",!p.errs.length&&!q.errs.length,[p.errs,q.errs]);
 }catch(e){bad++;console.log("ERROR",e)}finally{app.kill();br?.kill();console.log("failures",bad);process.exit(bad?1:0)}})();

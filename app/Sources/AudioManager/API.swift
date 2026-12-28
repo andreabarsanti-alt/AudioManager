@@ -2,7 +2,7 @@ import AppKit
 import CoreImage
 
 /// Requests from the Mac window and from phones. Two keys: the window's (new at every launch, may do everything)
-/// and the phone's (kept until reset, playback only).
+/// and the phone's (kept until reset: playback, and seeing the library with its covers).
 final class API: @unchecked Sendable {
     let library: Library
     let player: Player
@@ -29,6 +29,7 @@ final class API: @unchecked Sendable {
 
     private static let pages = ["/": ("index.html", "text/html; charset=utf-8"), "/remote": ("remote.html", "text/html; charset=utf-8"),
                                 "/app.js": ("app.js", "text/javascript; charset=utf-8"), "/split.js": ("split.js", "text/javascript; charset=utf-8"),
+                                "/library.js": ("library.js", "text/javascript; charset=utf-8"),
                                 "/tags.js": ("tags.js", "text/javascript; charset=utf-8"),
                                 "/style.css": ("style.css", "text/css; charset=utf-8")]
 
@@ -47,6 +48,10 @@ final class API: @unchecked Sendable {
             case ("GET", "/api/state"): return try json(main { player.state })
             case ("GET", "/api/queue"): return try json(main { player.queueEntries })
             case ("GET", "/api/library"): return try json(library.all)
+            // Only a small picture of a song in the library: the phone shows covers too.
+            case ("GET", let p) where p.hasPrefix("/api/art/"):
+                guard let d = library.url(String(p.dropFirst(9))).flatMap(Artwork.small) else { return .error(404, "No cover") }
+                return Response(type: "image/jpeg", body: d)
             case ("POST", "/api/player"):
                 return try json(main { () throws -> Player.State in try command(body); return player.state })
             default: break

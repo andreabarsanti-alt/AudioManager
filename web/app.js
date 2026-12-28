@@ -1,5 +1,5 @@
 "use strict";
-// Shared by the Mac window (index.html) and the phone (remote.html).
+// Shared by the Mac window (index.html) and the phone (remote.html). The library itself is in library.js.
 const $ = id => document.getElementById(id);
 const phone = document.body.dataset.page === "phone";
 const LIMIT = phone ? 200 : 1000;     // rows drawn; searching reaches the rest
@@ -55,36 +55,15 @@ function mark() {
   document.querySelectorAll("#queue .row").forEach(r => r.classList.toggle("now", +r.dataset.key === state?.key));
 }
 async function lists() {
-  if (state.libraryRev !== libraryRev) { const rev = state.libraryRev; tracks = await api("library"); libraryRev = rev; queueRev = -1; drawTracks(); }
+  if (state.libraryRev !== libraryRev) { const rev = state.libraryRev; tracks = await api("library"); libraryRev = rev; queueRev = -1; forgetCovers(); buildLibrary(); drawTracks(); }
   if (state.queueRev !== queueRev) { const rev = state.queueRev; drawQueue(await api("queue")); queueRev = rev; }
-  if (!phone) $("count").textContent = (state.scanning ? "Scanning… " : "") + `${shown.length} file${shown.length === 1 ? "" : "s"}`;
+  drawCount();
 }
 async function refresh() {
   const before = sent;
   try { const s = await api("state"); if (before === sent) { apply(s); await lists(); } } catch (e) { fail(e); }
 }
 
-function drawTracks() {
-  const words = $("search").value.toLowerCase().split(/\s+/).filter(Boolean);
-  shown = tracks.filter(t => { const s = `${t.title} ${t.artist} ${t.album} ${t.folder} ${t.file}`.toLowerCase(); return words.every(w => s.includes(w)); });
-  const rows = shown.slice(0, LIMIT).map(t => {
-    const play = () => act("playList", { ids: shown.map(x => x.id), id: t.id });
-    const next = el("button", { textContent: "Play next", onclick: () => act("enqueue", { ids: [t.id], next: true }) });
-    const add = el("button", { textContent: phone ? "Add" : "Add to queue", onclick: () => act("enqueue", { ids: [t.id] }) });
-    const r = phone
-      ? el("div", { className: "row" }, el("button", { className: "open", onclick: play }, el("div", { className: "cut", textContent: t.title }), el("small", { className: "dim cut", textContent: [t.artist || t.folder, clock(t.duration)].join(" · ") })), add)
-      : el("div", { className: "row" }, el("button", { className: "open cut", textContent: t.title, title: t.file, onclick: play }), el("span", { className: "cut", textContent: t.artist }), el("span", { className: "cut dim", textContent: t.album || t.folder }), el("span", { className: "num dim", textContent: clock(t.duration) }),
-          el("span", {}, next, " ", add, " ", el("button", { textContent: "Split…", onclick: () => openSplit(t) }), " ", el("button", { textContent: "Tags…", onclick: () => openTags(t) }), " ", el("button", { textContent: "Show", title: "Show in Finder", onclick: () => api("reveal", { id: t.id }).catch(fail) })));
-    r.dataset.id = t.id; return r;
-  });
-  if (shown.length > LIMIT) rows.push(el("p", { className: "dim empty", textContent: `${shown.length - LIMIT} more: search to narrow the list.` }));
-  if (!shown.length) {
-    const e = el("div", { className: "empty dim", textContent: tracks.length ? "Nothing matches the search." : phone ? "The library is empty. Add a folder on the Mac." : "Add a folder with your audio files to start." });
-    if (!tracks.length && !phone) e.append(el("p", {}, el("button", { className: "main", textContent: "Add folder…", onclick: addFolder })));
-    rows.push(e);
-  }
-  $("tracks").replaceChildren(...rows); mark();
-}
 function drawQueue(q) {
   $("queue").replaceChildren(...(q.length ? q.slice(0, LIMIT).map(({ key: k, track: t }) => {
     const r = el("div", { className: "row" }, el("button", { className: "open cut", textContent: t.title, onclick: () => act("jump", { key: k }) }),
@@ -104,7 +83,7 @@ $("seek").onchange = async () => { await act("seek", { value: +$("seek").value }
 let volumeTimer;
 $("volume").oninput = () => { changingVolume = true; clearTimeout(volumeTimer); volumeTimer = setTimeout(async () => { await act("volume", { value: +$("volume").value }); changingVolume = false; }, 80); };
 let searchTimer;
-$("search").oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { drawTracks(); if (state) lists().catch(fail); }, 120); };
+$("search").oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { nav = []; drawTracks(); if (state) lists().catch(fail); }, 120); };
 
 async function addFolder() { try { drawFolders(await api("folders/add", {})); refresh(); } catch (e) { fail(e); } }
 function drawFolders(list) {

@@ -1,7 +1,8 @@
 import AppKit
 import Foundation
 
-/// Updates from the app's GitHub releases (tags `v<major>.<minor>.<patch>`, asset `AudioManager.zip`).
+/// Updates from the app's GitHub releases (tags `v<major>.<minor>.<patch>`). Two assets: `AudioManager.zip`
+/// (Apple silicon and Intel) and `AudioManager-AppleSilicon.zip`; each copy of the app updates to its own kind.
 /// Check: the GitHub API without sign-in (public repository); if the repository is private, the Mac's git
 /// sign-in (keychain) is used instead. Download & Install: the release zip replaces the app in /Applications
 /// (an administrator password is asked only when the installed copy belongs to someone else), then the app
@@ -19,7 +20,8 @@ struct UpdateInfo: Encodable {
 
 enum Update {
     static let repo = "andreabarsanti-alt/AudioManager"
-    static let asset = "AudioManager.zip"
+    static let universal = "AudioManager.zip", appleSilicon = "AudioManager-AppleSilicon.zip"
+    static let asset = Bundle.main.executableArchitectures?.map(\.intValue).contains(NSBundleExecutableArchitectureX86_64) == false ? appleSilicon : universal
     static let appName = "AudioManager.app"
     static var releasesPage: URL { URL(string: "https://github.com/\(repo)/releases/latest")! }
     private static var token: String?    // set when the repository needed a sign-in
@@ -52,9 +54,14 @@ enum Update {
         info.latest = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
         info.url = json["html_url"] as? String
         info.notes = (json["body"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        info.download = (json["assets"] as? [[String: Any]])?.first { $0["name"] as? String == asset }?["url"] as? String
+        info.download = pick(json["assets"] as? [[String: Any]] ?? [], asset)
         if let cur = parse(currentVersion), let l = parse(tag) { info.newer = cur.lexicographicallyPrecedes(l) }
         return info
+    }
+
+    /// The zip of this kind, or the one for all Macs.
+    static func pick(_ assets: [[String: Any]], _ wanted: String) -> String? {
+        [wanted, universal].lazy.compactMap { name in assets.first { $0["name"] as? String == name }?["url"] as? String }.first
     }
 
     /// Downloads the release zip and puts the app in /Applications. Blocking; returns the installed app.

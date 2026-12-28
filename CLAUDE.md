@@ -12,7 +12,8 @@ Swift package in `app/`, pages in `web/` (plain JS, no build step).
 - The sound in an original never changes. Only the tag editor writes to existing files, when the user saves. Exports never overwrite.
 - Works with any recording: don't tune to one person's files, and no link to the Repertoire app (Andrea, 2026-12-28).
 - The code is public: no recordings, transcripts, personal paths or data repository URL in it.
-- API calls that touch files are for the Mac window only; the phone's key allows playback only.
+- API calls that touch files are for the Mac window only; the phone's key allows playback only,
+  and reading the library with small covers.
 - Never test on the real data folder: use `--data <folder>` or `--store <folder>`.
 - Work directly on `main`. For data, sync, releases and updates, follow the app-development-guidelines skill.
 

@@ -7,7 +7,7 @@
 <body data-page="mac">
 <div class="desk">
   <div class="bar">
-    <input type="search" id="search" placeholder="Search songs, artists, folders" aria-label="Search">
+    <input type="search" id="search" placeholder="Search songs, albums, artists" aria-label="Search">
     <button id="play-all">Play all</button>
     <span id="count" class="dim"></span>
     <span class="gap"></span>
@@ -16,7 +16,8 @@
     <button id="folders-btn">Folders…</button>
     <button id="remote-btn">Phone remote…</button>
   </div>
-  <main class="scroll" id="tracks"></main>
+  <main id="library"><nav id="views" aria-label="Library"><button id="back" hidden>Back</button></nav>
+    <div class="scroll" id="tracks"></div></main>
   <aside class="scroll" id="queue-pane">
     <header><strong>Queue</strong><button class="plain" id="clear">Clear</button></header>
     <div id="queue"></div>
@@ -67,6 +68,7 @@
 <dialog id="remote-dlg"><strong>Phone remote</strong><div id="remote"></div>
   <div class="ends"><button id="reset-remote">Unpair all phones…</button><button class="main" data-close>Done</button></div></dialog>
 <script src="/app.js"></script>
+<script src="/library.js"></script>
 <script src="/split.js"></script>
 <script src="/tags.js"></script>
 </body>

@@ -7,8 +7,14 @@ struct Track: Codable {
     var title: String
     var artist: String
     var album: String
+    var albumArtist: String
+    var year: String        // "1977", or empty
+    var track: Int          // 0: unknown
+    var disc: Int
     var duration: Double
     var folder: String      // name of the enclosing folder
+    var folderId: String    // hash of its path
+    var place: String       // its path from the library folder on, such as "Music/Band/Album"
     var file: String
 }
 
@@ -79,13 +85,15 @@ final class Library: @unchecked Sendable {
                       let v = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]),
                       v.isRegularFile == true else { continue }
                 let stamp = "\(v.fileSize ?? 0)-\(v.contentModificationDate?.timeIntervalSince1970 ?? 0)"
-                let track: Track
+                var track: Track
                 if let c = locked({ cache[url.path] }), c.stamp == stamp { track = c.track }
                 else {
                     track = await Self.read(url, id: id)
                     // An unreadable file may still be copying: try again at the next scan.
                     if track.duration > 0 { locked { cache[url.path] = Cached(stamp: stamp, track: track) } }
                 }
+                let dir = url.deletingLastPathComponent().path
+                track.place = dir == folder || dir.hasPrefix(folder + "/") ? (folder as NSString).lastPathComponent + dir.dropFirst(folder.count) : track.folder
                 found.append(track); where_[id] = url.path
             }
         }
@@ -101,8 +109,8 @@ final class Library: @unchecked Sendable {
     }
 
     private static func read(_ url: URL, id: String) async -> Track {
-        var t = Track(id: id, title: url.deletingPathExtension().lastPathComponent, artist: "", album: "", duration: 0,
-                      folder: url.deletingLastPathComponent().lastPathComponent, file: url.lastPathComponent)
+        var t = Track(id: id, title: url.deletingPathExtension().lastPathComponent, artist: "", album: "", albumArtist: "", year: "", track: 0, disc: 0, duration: 0,
+                      folder: url.deletingLastPathComponent().lastPathComponent, folderId: shortHash(url.deletingLastPathComponent().path), place: "", file: url.lastPathComponent)
         let asset = AVURLAsset(url: url)
         if let d = try? await asset.load(.duration), d.seconds.isFinite { t.duration = d.seconds }
         for item in (try? await asset.load(.commonMetadata)) ?? [] {
@@ -119,6 +127,12 @@ final class Library: @unchecked Sendable {
         if t.title == url.deletingPathExtension().lastPathComponent, let s = info[kAFInfoDictionary_Title] { t.title = s }
         if t.artist.isEmpty, let s = info[kAFInfoDictionary_Artist] { t.artist = s }
         if t.album.isEmpty, let s = info[kAFInfoDictionary_Album] { t.album = s }
+        // What puts the songs of an album together and in order. Files the tag editor can't read go without.
+        if let f = try? TagFile.read(url) {
+            func number(_ s: String?) -> Int { s?.split(separator: "/").first.flatMap { Int($0.trimmingCharacters(in: .whitespaces)) } ?? 0 }
+            t.albumArtist = f.albumArtist ?? ""; t.track = number(f.track); t.disc = number(f.disc)
+            t.year = f.year.flatMap { y in y.range(of: #"\d{4}"#, options: .regularExpression).map { String(y[$0]) } } ?? ""
+        }
         return t
     }
 

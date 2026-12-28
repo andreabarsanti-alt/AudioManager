@@ -1,8 +1,9 @@
 import AVFoundation
 
 /// The tags the editor shows. When writing, nil leaves a tag alone and "" removes it. `track` is "7" or "7/11".
+/// `disc` is only read (for the order of an album), never written.
 struct TagFields: Codable, Equatable {
-    var title: String?, artist: String?, album: String?, albumArtist: String?, year: String?, track: String?
+    var title: String?, artist: String?, album: String?, albumArtist: String?, year: String?, track: String?, disc: String?
 
     func checked() throws -> TagFields {
         var f = self
@@ -153,7 +154,7 @@ enum TagFile {
         }
         var track = get("TRACKNUMBER")
         if let t = track, !t.contains("/"), let n = get("TRACKTOTAL", "TOTALTRACKS") { track = "\(t)/\(n)" }
-        let tags = TagFields(title: get("TITLE"), artist: get("ARTIST"), album: get("ALBUM"), albumArtist: get("ALBUMARTIST", "ALBUM ARTIST"), year: get("DATE", "YEAR"), track: track)
+        let tags = TagFields(title: get("TITLE"), artist: get("ARTIST"), album: get("ALBUM"), albumArtist: get("ALBUMARTIST", "ALBUM ARTIST"), year: get("DATE", "YEAR"), track: track, disc: get("DISCNUMBER"))
         guard c != nil else { return ([], tags) }
         let comment = items.reduce(le32(vendor.count) + vendor + le32(items.count)) { $0 + le32($1.count) + $1 }
         guard comment.count < 1 << 24, let first = blocks.first, first.type == 0 else { throw odd }
@@ -162,6 +163,25 @@ enum TagFile {
         var pieces: [Piece] = [.new(Data("fLaC".utf8))]
         for (i, b) in list.enumerated() { pieces += [.new(Data([b.0 | (i == list.count - 1 ? 0x80 : 0)]) + be32(b.2).dropFirst()), b.1] }
         return (pieces + [.old(end..<d.count)], tags)
+    }
+
+    /// The front cover in a FLAC file, or its first picture (AVFoundation doesn't report them).
+    static func flacPicture(_ url: URL) throws -> Data? {
+        let d = try open(url)
+        var first: Data?
+        for b in try flacBlocks(d).blocks where b.type == 6 {
+            // Kind, type and description (each with its length), four numbers, then the picture and its length.
+            var at = b.body.lowerBound + 4
+            for skip in [0, 16] {
+                guard at + 4 <= b.body.upperBound else { throw odd }
+                at += 4 + d.be32(at) + skip
+            }
+            guard at + 4 <= b.body.upperBound, d.be32(at) <= b.body.upperBound - at - 4 else { throw odd }
+            let picture = Data(d[at + 4..<at + 4 + d.be32(at)])
+            if d.be32(b.body.lowerBound) == 3 { return picture }
+            first = first ?? picture
+        }
+        return first
     }
 
     // MARK: WAV and AIFF
@@ -274,7 +294,8 @@ enum TagFile {
         func text(_ type: String) throws -> String? { try raw(type).map { String(decoding: $0, as: UTF8.self) } }
         let n = try raw("trkn").map { x in x.count >= 6 ? (Int(x[2]) << 8 | Int(x[3]), Int(x[4]) << 8 | Int(x[5])) : (0, 0) } ?? (0, 0)
         let was = TagFields(title: try text("©nam"), artist: try text("©ART"), album: try text("©alb"), albumArtist: try text("aART"), year: try text("©day"),
-                            track: n.0 == 0 ? nil : n.1 > 0 ? "\(n.0)/\(n.1)" : "\(n.0)")
+                            track: n.0 == 0 ? nil : n.1 > 0 ? "\(n.0)/\(n.1)" : "\(n.0)",
+                            disc: try raw("disk").flatMap { x in x.count >= 4 && (x[2] > 0 || x[3] > 0) ? "\(Int(x[2]) << 8 | Int(x[3]))" : nil })
         guard let c else { return ([], was) }
         func value(_ kind: Int, _ x: Data) -> Data { box("data", be32(kind) + be32(0) + x) }
         var changed: [String: Data] = [:]
@@ -352,7 +373,7 @@ struct ID3 {
     }
 
     private func names(_ v3: String) -> [String] {
-        let old = ["TIT2": "TT2", "TPE1": "TP1", "TALB": "TAL", "TPE2": "TP2", "TRCK": "TRK", "TYER": "TYE"]
+        let old = ["TIT2": "TT2", "TPE1": "TP1", "TALB": "TAL", "TPE2": "TP2", "TRCK": "TRK", "TYER": "TYE", "TPOS": "TPA"]
         if v3 == "TYER" { return version == 2 ? ["TYE"] : version == 4 ? ["TDRC", "TYER"] : ["TYER", "TDRC"] }
         return [version == 2 ? old[v3]! : v3]
     }
@@ -369,7 +390,7 @@ struct ID3 {
         return nil
     }
     var fields: TagFields {
-        TagFields(title: text("TIT2"), artist: text("TPE1"), album: text("TALB"), albumArtist: text("TPE2"), year: text("TYER"), track: text("TRCK"))
+        TagFields(title: text("TIT2"), artist: text("TPE1"), album: text("TALB"), albumArtist: text("TPE2"), year: text("TYER"), track: text("TRCK"), disc: text("TPOS"))
     }
 
     mutating func set(_ c: TagFields) {

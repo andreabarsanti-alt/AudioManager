@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Make a release: set the version, build, commit, tag v<version> (the tag message = release notes),
-# push, and publish a GitHub release with dist/AudioManager.zip attached.
+# push, and publish a GitHub release with both zips from dist/ attached.
 # Usage: scripts/release.sh 1.2.0 "What changed, one line per item"
 # The app checks for newer releases by fetching these tags (see app/Sources/AudioManager/Update.swift).
 set -euo pipefail
@@ -24,5 +24,5 @@ git add app/Info.plist
 git commit -q -m "Release $VERSION"
 git tag -a "v$VERSION" -m "$NOTES"
 git push -q origin HEAD "v$VERSION"
-gh release create "v$VERSION" dist/AudioManager.zip --title "AudioManager $VERSION" --notes "$NOTES"
+gh release create "v$VERSION" dist/AudioManager.zip dist/AudioManager-AppleSilicon.zip --title "AudioManager $VERSION" --notes "$NOTES"
 echo "Released $VERSION"

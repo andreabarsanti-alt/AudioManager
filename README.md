@@ -6,20 +6,27 @@ A Mac app for audio files: a player you can control from your phone, and a tool 
 ## Install
 
 Download `AudioManager.zip` from the [latest release](https://github.com/andreabarsanti-alt/AudioManager/releases/latest),
-unzip it and move the app to Applications. The app isn't notarised by Apple: the first time, macOS blocks it; allow it in
-System Settings > Privacy & Security > **Open Anyway**. Later versions install from inside the app.
+unzip it and move the app to Applications. On a Mac with Apple silicon (M1 or later) you can take
+`AudioManager-AppleSilicon.zip` instead: the same app, half the size. `AudioManager.zip` works on every Mac, Intel too. The app isn't notarised by Apple: the first time, macOS blocks it; allow it in
+System Settings > Privacy & Security > **Open Anyway**. Later versions install from inside the app, of the same kind.
 
 ## Player
 
 - **Folders…** adds folders of audio (MP3, M4A/AAC, WAV, AIFF, FLAC, CAF, and QTA from Voice Memos). Playing and splitting never change these files; only **Tags…** does, when you save.
+- The library shows **Albums** (cover, name, artist and year), **Artists**, **Songs** and **Folders**, on the Mac and on the
+  phone. It opens where you left it. In Songs on the Mac, click a column's name to sort.
+- **More** on a song, or a right-click, has Play next, Add to queue, Go to album, Go to artist, **Split…**, **Tags…** and
+  Show in Finder.
+- Covers come from the files, or from a `cover.jpg`, `folder.jpg`, `front.jpg` or `album.jpg` (or .png) next to them. Artist, album and year come from
+  the tags: if an album is in pieces, give all its songs the same album artist in **Tags…**.
 - Queue, shuffle, repeat, media keys. Closing the window keeps the music and the phone remote going; Quit ends them.
-- **Phone remote…** shows a code to scan with the phone, on the same Wi-Fi. The phone can control playback only.
+- **Phone remote…** shows a code to scan with the phone, on the same Wi-Fi. The phone can browse the library and control playback, nothing else.
   If the Mac's address changes, scan again. The connection is plain HTTP: use it on networks you trust.
   A sleeping Mac can't answer the phone.
 
 ## Splitting
 
-**Split…** on a recording finds the songs by listening for applause, speech and quiet pauses. Drag the edges in the
+**Split…** (under **More** on a recording) finds the songs by listening for applause, speech and quiet pauses. Drag the edges in the
 waveform, split, join, name the songs or paste a setlist, then **Export songs**. They go to a new folder next to
 the recording, "<recording> - songs"; nothing is overwritten.
 
@@ -53,7 +60,7 @@ the recording, "<recording> - songs"; nothing is overwritten.
 
 ## Tags
 
-**Tags…** on a file opens the files of its folder, with those of the same album ticked:
+**Tags…** (on an album, or under **More** on a song) opens the files of its folder, with those of the same album ticked:
 
 - Change title, artist and track number in the list. The fields above it change artist, album, album artist and year in
   all the ticked files.
@@ -74,6 +81,6 @@ If the same recording's cuts were changed on two Macs, Sync stops and changes no
 
 ## Build and test
 
-`scripts/build-app.sh` makes `build/AudioManager.app`; `tests/run.sh` checks it. [DESIGN.md](DESIGN.md) explains how it works.
+`scripts/build-app.sh` makes `build/AudioManager.app` and the Apple silicon one, `build/AppleSilicon/AudioManager.app`; `tests/run.sh` checks it. [DESIGN.md](DESIGN.md) explains how it works.
 
 Speech recognition: [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT, see THIRD-PARTY.txt).

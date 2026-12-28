@@ -6,8 +6,21 @@ How AudioManager works and why. Files are in `app/Sources/AudioManager/` unless 
 
 - AppKit + WKWebView. The only dependency is the whisper.cpp binary framework.
 - `Server.swift` serves the Mac window (`web/index.html`) and the phone (`web/remote.html`), both through `API.swift`.
-- Two keys: the window's (new at each launch, allows everything) and the phone's (playback only).
+- Two keys: the window's (new at each launch, allows everything) and the phone's (playback, and reading the library
+  with its covers).
 - `Player` is main thread only.
+
+## Library
+
+- `Library.swift` reads the tags of each file once. Its cache is dropped when `Track` gets a new field, so the first scan
+  after such an update reads all files again.
+- `web/library.js` groups the files into albums, artists and folders, for both pages. `buildLibrary` runs when the library changed.
+- An album is its name plus its artist: the album artist, or else the artist of more than half of its songs in that folder
+  (guests don't split a record). Without either, only files of one folder belong together, so two "Greatest Hits" stay apart.
+- An album's songs go under its artist. Those of a collection go under their own artists.
+- Order in an album: disc, folder (only without disc numbers), track number, file name.
+- `Artwork.swift` makes covers of at most 320 pixels, in memory only. Pages ask for them when they come near the screen,
+  three at a time. This is the only thing read from a file that the phone's key allows (Andrea, 2026-12-28).
 
 ## Finding the songs
 
@@ -72,10 +85,12 @@ How AudioManager works and why. Files are in `app/Sources/AudioManager/` unless 
 
 - `DataFolder` keeps cuts keyed by the recording's content, and known songs as JSONL. Never recordings.
 - It syncs with the `audiomanager` branch of the private AppData repository. The repository URL is a setting.
-- `Update.swift` installs new versions from the GitHub releases.
+- `Update.swift` installs new versions from the GitHub releases. There are two zips: `AudioManager.zip`
+  (universal; versions up to 0.0.3 only know this name, so keep it) and `AudioManager-AppleSilicon.zip`. A copy without Intel
+  code takes the second, or the first if a release doesn't have it.
 
 ## Tests
 
 `tests/run.sh` checks Apple silicon and Intel at the same time, without sound, on audio made by `make-concerts.sh`:
 `player.py`, `split.py` (cuts, exports, fades), `vinyl.py` (a made-up record, with a stand-in for MusicBrainz),
-`tags.py` (every format, sound and other tags unchanged), `qta.py`, `sync.py` (makes its own repository) and `ui.js` (pages).
+`tags.py` (every format, sound and other tags unchanged), `qta.py`, `sync.py` (makes its own repository), `library.js` (albums, covers; Mac and phone) and `ui.js` (pages).
