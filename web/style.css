@@ -62,6 +62,7 @@ dialog .ends { display: flex; justify-content: space-between; margin-top: 16px; 
 .columns .time, .columns .year { display: block; text-align: right; }
 #tracks .row .cover { width: 36px; font-size: 16px; border-radius: 5px; }
 .row .more { padding: 2px 6px; color: var(--dim); }
+.sorting { display: flex; gap: 8px; align-items: center; padding: 10px 16px 0; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 18px 16px; padding: 16px; }
 .tile { display: flex; flex-direction: column; min-width: 0; border: 0; padding: 0; text-align: left; }
 .tile:hover { background: none; }
@@ -109,6 +110,8 @@ dialog .ends { display: flex; justify-content: space-between; margin-top: 16px; 
 .phone .row .open { min-height: 48px; width: 100%; }
 .phone small { display: block; }
 .phone #library-pane { scroll-margin-top: 8px; }
+.phone .sorting { padding: 10px 0; }
+.phone .sorting select { min-height: 44px; font-size: 16px; }
 .phone .tiles { padding: 14px 0; }
 .phone .head .cover { width: 120px; }
 .phone #views { flex-wrap: wrap; padding: 0 0 6px; border-bottom: 1px solid var(--line); }

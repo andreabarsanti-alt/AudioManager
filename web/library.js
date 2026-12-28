@@ -3,6 +3,7 @@
 const VIEWS = { songs: "Songs", albums: "Albums", artists: "Artists", folders: "Folders" };
 const recall = (k, or) => { try { return JSON.parse(localStorage.getItem(k)) ?? or; } catch { return or; } }, keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 let view = recall("view", "albums"), sort = recall("sort", null);      // sort: { by, down }, or null for the order of the folders
+let albumSort = recall("albumSort", "name");
 if (!VIEWS[view]) view = "albums";
 let nav = [];                                                         // what is open on top of the view: { kind, key, scroll }
 let groups = { albums: new Map(), artists: new Map(), folders: new Map() }, summary = "";
@@ -51,13 +52,25 @@ function buildLibrary() {
   }
 }
 
-const ORDER = {
-  title: (a, b) => byName(a.title, b.title),
-  artist: (a, b) => byName(a.artist, b.artist) || byName(a.album, b.album) || inAlbum(a, b),
-  album: (a, b) => byName(a.album, b.album) || byName(a.of?.artist || "", b.of?.artist || "") || inAlbum(a, b),
-  year: (a, b) => byName(a.year, b.year) || byName(a.album, b.album) || inAlbum(a, b),
-  time: (a, b) => a.duration - b.duration,
+const ORDER = {      // by its value, and then for equal ones, which always stay in the order of their albums
+  title: [t => t.title, byName, () => 0], artist: [t => t.artist, byName, (a, b) => byName(a.album, b.album) || inAlbum(a, b)],
+  album: [t => t.album, byName, (a, b) => byName(a.of?.artist || "", b.of?.artist || "") || inAlbum(a, b)],
+  year: [t => t.year, (a, b) => a - b, (a, b) => byName(a.album, b.album) || byName(a.of?.artist || "", b.of?.artist || "") || inAlbum(a, b)],
+  time: [t => t.duration, (a, b) => a - b, () => 0],
 };
+// Without the value (such as a year): last, in both directions.
+const bySort = ({ by, down }) => { const [v, order, then] = ORDER[by]; return (a, b) => !v(a) - !v(b) || order(v(a), v(b)) * (down ? -1 : 1) || then(a, b); };
+const ALBUM_ORDER = {      // the albums are in order of name already, and sorting keeps that for equal ones
+  name: ["Name", null], artist: ["Artist", (a, b) => byName(a.artist, b.artist) || byName(a.year, b.year)],
+  newest: ["Year, newest first", (a, b) => !a.year - !b.year || b.year - a.year], oldest: ["Year, oldest first", (a, b) => !a.year - !b.year || a.year - b.year],
+};
+if (!ALBUM_ORDER[albumSort]) albumSort = "name";
+const SONG_ORDER = { "": ["Folder", null], title: ["Title", { by: "title", down: false }], artist: ["Artist", { by: "artist", down: false }], album: ["Album", { by: "album", down: false }],
+  newest: ["Year, newest first", { by: "year", down: true }], oldest: ["Year, oldest first", { by: "year", down: false }] };
+function sortMenu(choices, now, pick) {
+  return el("label", { className: "sorting dim" }, "Sort by ", el("select", { id: "sort-by", onchange: e => { pick(e.target.value); drawTracks(); $("sort-by")?.focus({ preventScroll: true }); } },
+    ...Object.entries(choices).map(([value, [name]]) => el("option", { value, textContent: name, selected: value === now }))));
+}
 
 // MARK: covers
 
@@ -177,13 +190,14 @@ function drawTracks() {
   if (at) {
     const g = groups[at.kind].get(at.key); shown = g.tracks; rows = drawGroup(at.kind, g); summary = count(shown.length, "song");
   } else if (view === "songs") {
-    shown = tracks.filter(fits); if (sort && ORDER[sort.by] && !phone) shown.sort((a, b) => ORDER[sort.by](a, b) * (sort.down ? -1 : 1));
+    shown = tracks.filter(fits); if (sort && ORDER[sort.by]) shown.sort(bySort(sort));
     const list = shown; rows = list.slice(0, LIMIT).map(t => songRow(t, () => list)); summary = count(shown.length, "song");
-    if (rows.length && !phone) rows.unshift(columns());
+    if (rows.length) rows.unshift(phone ? sortMenu(SONG_ORDER, !sort ? "" : sort.by === "year" ? (sort.down ? "newest" : "oldest") : sort.by, v => { sort = SONG_ORDER[v][1]; keep("sort", sort); }) : columns());
   } else {
-    const list = [...groups[view].values()].filter(g => g.tracks.some(fits)); shown = list.flatMap(g => g.tracks); summary = count(list.length, VIEWS[view].slice(0, -1).toLowerCase());
+    const list = [...groups[view].values()].filter(g => g.tracks.some(fits)); if (view === "albums" && ALBUM_ORDER[albumSort][1]) list.sort(ALBUM_ORDER[albumSort][1]);
+    shown = list.flatMap(g => g.tracks); summary = count(list.length, VIEWS[view].slice(0, -1).toLowerCase());
     rows = list.slice(0, LIMIT).map(g => view === "albums" ? tile(g) : entry(g.name || "Unknown artist", view === "artists" ? artistAbout(g) : `${count(g.tracks.length, "song")} · ${g.place}`, g.tracks[0].id, () => openGroup(view, g)));
-    if (view === "albums" && rows.length) rows = [el("div", { className: "tiles" }, ...rows)];
+    if (view === "albums" && rows.length) rows = [sortMenu(ALBUM_ORDER, albumSort, v => keep("albumSort", albumSort = v)), el("div", { className: "tiles" }, ...rows)];
     if (list.length > LIMIT) rows.push(el("p", { className: "dim empty", textContent: `${list.length - LIMIT} more: search to narrow the list.` }));
     const loose = view === "albums" && !words.length ? tracks.filter(t => !t.of).length : 0;
     if (loose) rows.push(el("p", { className: "dim empty", textContent: `${count(loose, "song")} without an album: see Songs or Folders.` }));
