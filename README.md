@@ -76,7 +76,12 @@ only what lacks a title, artist, album, year or number. Up to 5000 files open at
 - **Tools**, each showing what it would change first: Number tracks, Find and replace (also with regular expressions),
   Capitals and spaces, Copy a field, Tags from file names, and Rename files.
 - **Find on MusicBrainz…** looks up a record, vinyl editions first, and matches the ticked files to its tracks by title,
-  length and number. Check the matches, or pick others in the list.
+  length and number. Check the matches, or pick others in the list. It also fills in a missing genre and cover.
+- **Recognise by sound…** finds out what published songs are, whatever their files are called. Your Mac makes a fingerprint of
+  the sound, and only that and the length go to [AcoustID](https://acoustid.org), never the recording. Check what it found, pick another
+  album if needed, then use it. It doesn't know your own concerts or cover versions. It needs free keys from AcoustID: the app
+  asks for them the first time.
+- **Find cover…** gets the front cover of a record from the [Cover Art Archive](https://coverartarchive.org).
 - **Undo** and **Redo** go through all your changes. No tag is written until **Save**. The sound stays exactly the same, and so do
   other pictures and all other tags. **Put the earlier tags back**, next to the message after saving, does just that.
 - Renaming happens at once, never replaces another file, and can be put back too.

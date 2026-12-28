@@ -141,6 +141,12 @@ final class API: @unchecked Sendable {
         case "status": return try json(tagEditor.status)
         case "search": return try json(tagEditor.search(artist: b["artist"] as? String ?? "", record: b["record"] as? String ?? ""))
         case "edition": return try json(tagEditor.edition(raw))
+        case "recognise": return try json(tagEditor.recognise(b["ids"] as? [String] ?? []))
+        case "cover/find": return try json(tagEditor.findCovers(raw))
+        case "keys":
+            // The keys themselves never go back to the page.
+            for (k, name) in [("app", "acoustidApp"), ("user", "acoustidUser")] { if let v = b[k] as? String { Settings.shared.set(name, v.filter { $0.isASCII && ($0.isLetter || $0.isNumber || "-_".contains($0)) }) } }
+            return try json(["app": !AcoustID.appKey.isEmpty, "user": !AcoustID.userKey.isEmpty, "builtIn": !AcoustID.builtIn.isEmpty])
         case "stop": tagEditor.stop(); return try json(["ok": true])
         case "save": return try json(tagEditor.save(raw))
         default: return .error(404, "Not found")

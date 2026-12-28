@@ -17,9 +17,27 @@ open(F+"/broken.m4a","wb").write(open(F+"/end.m4a","rb").read()[:-300])
 L=[31,38,26,45]; ID="00000000-0000-4000-8000-000000000001"
 for n,d in (("x1",45.6),("x2",26.3),("x3",38.5),("x4",31.4),("x5",12)): ff("-f","lavfi","-i",f"sine=300:d={d}",F+f"/album/{n}.flac")
 credit=[{"name":"Vari"}]
+G="00000000-0000-4000-8000-0000000000aa"; heard=[]; fronts=[]
+def rel(n,title,pos,of,year,artist="Vari",media=1): return {"id":ID[:-1]+str(n),"title":title,"country":"IT","date":{"year":year},"artists":[{"name":artist}],"medium_count":media,"track_count":of,"mediums":[{"position":1,"format":"CD","track_count":of,"tracks":[{"position":pos,"title":f"Vero {pos}","artists":[{"name":"Uno","joinphrase":" & "},{"name":"Due"}]}]}]}
+def rec(pos,score=.95): return {"id":"x","score":score,"recordings":[{"id":"r","title":f"Vero {pos}","artists":[{"name":"Uno"}],"releasegroups":[
+    {"id":ID[:-1]+"b"+"","type":"Album","secondarytypes":["Compilation"],"title":f"Hits {pos}","releases":[rel(5+pos-1,f"Hits {pos}",9,20,1970,"Various Artists")]},{"id":G,"type":"Album","title":"Il Vero LP","releases":[rel(4,"Il Vero LP",pos,4,1981),rel(3,"Il Vero LP",pos,4,1977,media=2)]}]}]}
+KNOWN={46:[rec(1)],26:[rec(2)],39:[rec(3,.6)],31:[{"id":"y","score":.9,"recordings":[{"id":"q","title":"Senza disco","artists":[{"name":"Solo"}]},{"id":"z"}]},{"id":"w","score":.2,"recordings":[{"id":"n","title":"No"}]}]}
 class H(http.server.BaseHTTPRequestHandler):
+    def say(s,code,o,kind="application/json"):
+        o=o if isinstance(o,bytes) else json.dumps(o).encode(); s.send_response(code); s.send_header("Content-Type",kind); s.end_headers(); s.wfile.write(o)
+    def do_POST(s):
+        q=urllib.parse.parse_qs(s.rfile.read(int(s.headers["Content-Length"])).decode()); heard.append((time.time(),s.path,dict(s.headers),q)); k=s.headers.get("Acoustid-App-Key"); u=s.headers.get("Acoustid-User-Key")
+        if k!="appkey": return s.say(400,{"status":"error","error":{"code":4,"message":"invalid API key"}})
+        if u!="me-1": return s.say(400,{"status":"error","error":{"code":6 if u else 21,"message":"user"}})
+        if len(heard)==5: return s.say(429,{"status":"error","error":{"code":14,"message":"too many"}})
+        d=int(q["duration"][0]); s.say(200,{"status":"ok","results":KNOWN.get(d,[])})
     def do_GET(s):
-        o=json.dumps({"id":ID,"title":"LP","date":"1977-02","artist-credit":credit,"media":[{"tracks":[{"number":f"A{i+1}","title":f"Brano {'abcd'[i]}","length":x*1000,"artist-credit":[{"name":f"Artista {i+1}"}]} for i,x in enumerate(L)]}]}).encode(); s.send_response(200); s.end_headers(); s.wfile.write(o)
+        if "/front-1200" in s.path:
+            fronts.append(s.path)
+            if s.path=="/release-group/"+G+"/front-1200": s.send_response(307); s.send_header("Location","/pic.jpg"); s.end_headers(); return
+            return s.say(404,{})
+        if s.path=="/pic.jpg": return s.say(200,open(W+"/c.jpg","rb").read(),"image/jpeg")
+        o=json.dumps({"id":ID,"title":"LP","date":"1977-02","artist-credit":credit,"release-group":{"id":G,"genres":[{"name":"rock","count":1},{"name":"trip hop","count":4}]},"media":[{"tracks":[{"number":f"A{i+1}","title":f"Brano {'abcd'[i]}","length":x*1000,"artist-credit":[{"name":f"Artista {i+1}"}]} for i,x in enumerate(L)]}]}).encode(); s.send_response(200); s.end_headers(); s.wfile.write(o)
     def log_message(s,*a): pass
 web=http.server.ThreadingHTTPServer(("127.0.0.1",0),H); threading.Thread(target=web.serve_forever,daemon=True).start()
 p=subprocess.Popen(["arch","-"+arch,HERE+"/../"+os.environ.get("OUT","build")+"/AudioManager.app/Contents/MacOS/AudioManager","--headless","--mute","--port",port,"--folder",F,"--store",W+"/store","--window-key","win","--phone-key","pho","--records",f"http://127.0.0.1:{web.server_port}"],stdout=subprocess.PIPE,text=True)
@@ -95,6 +113,20 @@ try:
     call("player",{"action":"playList","ids":[T["a.flac"]["id"]]}); r(a_flac="a due"); s=call("state"); ok("playing goes on under the new name",s["playing"] and s["track"]["file"]=="a due.flac" and len(call("queue"))==1,s); call("player",{"action":"clear"})
     ok("known by the earlier id too",save([{"id":T["a.flac"]["id"],"tags":{"title":"Due"}}]).get("done")==1 and lib()["a due.flac"]["title"]=="Due"); call("tags/rename",{"files":[{"id":T["a.flac"]["id"],"name":"a"}]}); lib()
     r2=[x["track"]["file"] for x in call("split/list",{})]; call("tags/rename",{"files":[{"id":i,"name":"b"}]}); ok("the Split list follows",r2==["a.wav"] and [x["track"]["file"] for x in call("split/list",{})]==["b.wav"],call("split/list",{})); ok("cuts too",os.path.exists(F+"/b.wav") and len((call("split/open",{"id":i}) and wait2(i)) or [])==1)
+    # Recognising by sound, and covers from the archive.
+    X=lib(); xs=[X[f"x{i}.flac"]["id"] for i in range(1,6)]; go=lambda ids=xs:wait(call("tags/recognise",{"ids":ids}),"listening"); before_x={f:open(F+f"/album/{f}.flac","rb").read() for f in("x1","x2")}
+    ok("no key: asks",call("tags/recognise",{"ids":xs}).get("code")==400 and call("tags/keys",{})=={"app":False,"user":False,"builtIn":False} and not heard)
+    call("tags/keys",{"app":"nope"}); s=go(); ok("wrong application key",s.get("need")=="app" and s.get("error"),s)
+    call("tags/keys",{"app":" appkey\n"}); s=go(); ok("personal key needed",s.get("need")=="user",s); call("tags/keys",{"user":"bad"}); s=go(); ok("personal key refused",s.get("need")=="user",s)
+    k=call("tags/keys",{"user":"me-1"}); ok("keys are kept, not shown",k=={"app":True,"user":True,"builtIn":False},k); n=len(heard); s=go(); h=s.get("heard") or {}; b=[(h.get(i) or [{}])[0] for i in xs]
+    ok("recognised",s["step"]=="heard" and [x.get("title") for x in b]==["Vero 1","Vero 2","Vero 3","Senza disco",None],s)
+    ok("one record for all, the earliest edition",all(x["album"]=="Il Vero LP" and x["year"]=="1977" and x["albumArtist"]=="Vari" and x["artist"]=="Uno & Due" and x["track"]==f"{i+1}/4" and x["disc"]=="1/2" and x["group"]==G for i,x in enumerate(b[:3])),b)
+    ok("others to choose from",[x["album"] for x in h[xs[0]]]==["Il Vero LP","Il Vero LP","Hits 1"] and b[3]["album"]=="" and len(h[xs[3]])==1 and b[2]["score"]==.6,h[xs[0]])
+    q=heard[n:]; ok("only fingerprint and length are sent",all(set(x[3])=={"format","meta","duration","fingerprint"} and x[1]=="/v2/lookup" and x[2]["User-Agent"]=="AudioManager" for x in q),q[0][2:]); ok("asks again when busy, never fast",len(q)==6 and all(b[0]-a[0]>.36 for a,b in zip(q,q[1:])) and max(b[0]-a[0] for a,b in zip(q,q[1:]))>.95,[x[0]-q[0][0] for x in q])
+    many=call("tags/recognise",{"ids":xs*61}); ok("not too many",many.get("code")==400); ok("phone can't",call("tags/recognise",{"ids":xs},"pho")["code"]==403 and call("tags/keys",{},"pho")["code"]==403)
+    call("tags/recognise",{"ids":xs}); time.sleep(.3); call("tags/stop",{}); n=len(heard); time.sleep(1.2); ok("stops",len(heard)<=n+1 and call("tags/status",{})["step"]=="",(n,len(heard)))
+    s=wait(call("tags/cover/find",{"releases":[{"release":ID,"group":G},{"release":ID[:-1]+"9"}]}),"fetching"); c=(s.get("covers") or {}).get(ID); ok("cover, from the record when the edition has none",s["step"]=="fetched" and list(s["covers"])==[ID] and fronts==["/release/"+ID+"/front-1200","/release-group/"+G+"/front-1200","/release/"+ID[:-1]+"9/front-1200"],(s,fronts))
+    ok("nothing written yet",all(open(F+f"/album/{f}.flac","rb").read()==v for f,v in before_x.items())); s=save([{"id":xs[4],"tags":{},"cover":c}]); ok("found cover saved",not s["problems"] and art(F+"/album/x5.flac")==open(W+"/c.jpg","rb").read(),s)
     ok("nothing left behind",not [f for f in os.listdir(F) if f.startswith(".")],os.listdir(F))
     h=open(F+"/broken.m4a","rb").read(); s=save([{"id":T["broken.m4a"]["id"],"tags":new}]); ok("damaged file refused, untouched",len(s.get("problems",[]))==1 and h==open(F+"/broken.m4a","rb").read(),s)
     ok("bad values refused",all(call("tags/save",{"files":[{"id":i,"tags":t}]}).get("code")==400 for t in ({"year":"77"},{"track":"A1"},{"disc":"x"})))

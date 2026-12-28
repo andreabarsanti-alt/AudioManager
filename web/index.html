@@ -57,11 +57,11 @@
  <div id="tags-edit" class="editor" hidden>
   <div class="bar"><button id="tags-back">Choose others</button><strong id="tags-name" class="cut"></strong><span id="tags-msg" class="dim" role="status"></span><span class="gap"></span>
     <button id="tag-undo">Undo</button><button id="tag-redo">Redo</button><button id="tags-save" class="main">Save</button></div>
-  <div class="bar tools" id="tag-tools"><button id="tags-record">Find on MusicBrainz…</button></div>
+  <div class="bar tools" id="tag-tools"><button id="tags-record">Find on MusicBrainz…</button><button id="tags-hear">Recognise by sound…</button></div>
   <div class="tag-body">
     <aside id="tag-panel" class="scroll" aria-label="All the ticked files">
       <p id="tag-count" class="dim"></p><div id="tag-cover"></div>
-      <div class="two"><button id="cover-choose">Choose cover…</button><button id="cover-remove">Remove</button></div>
+      <div class="two"><button id="cover-choose">Choose cover…</button><button id="cover-find">Find cover…</button><button id="cover-remove">Remove</button></div>
       <div id="tag-fields"></div>
     </aside>
     <div class="editor"><div class="bar filter"><input type="search" id="tag-find" placeholder="Filter files" aria-label="Filter files"><select id="tag-show" aria-label="Show"></select></div>
@@ -79,10 +79,18 @@
 <dialog id="setlist-dlg"><strong>Paste the setlist</strong><p class="dim">One title per line, in the order played. They go to the ticked songs from the first one down.</p><textarea id="setlist" rows="12"></textarea>
   <div class="ends"><button data-close>Cancel</button><button class="main" id="setlist-ok">Use these titles</button></div></dialog>
 <dialog id="record-dlg"><strong>Find a record</strong>
-  <p>Finds the track list on <b>musicbrainz.org</b>, a free music database, and uses it for the <span id="r-about"></span>. Only the names you type are sent, never the recording.</p>
+  <p>Looks the record up on <b>musicbrainz.org</b>, a free music database, for its <span id="r-about"></span>. Only the names you type are sent, never the recording.</p>
   <form id="record-form"><label>Record <input id="r-record" autocomplete="off"></label><label>Artist <input id="r-artist" autocomplete="off"></label><button class="main" id="r-search">Search</button></form>
   <p id="r-msg" class="dim" role="status"></p><div id="editions"></div>
   <div class="ends"><span></span><button data-close>Cancel</button></div></dialog>
+<dialog id="hear-dlg"><form id="hear-form"><strong>Recognise by sound</strong>
+  <div id="hear-ask"><p>Finds out which published recordings the ticked files are, whatever their names. This Mac makes a fingerprint of each sound and sends it, with the length, to <b>acoustid.org</b>, a free service. The recording itself is never sent.</p>
+    <p class="dim">It knows records as they were published, not your own concerts, cover versions, or a record side in one file.</p>
+    <label id="key-app-row"><span>Application key</span><input id="key-app" autocomplete="off" spellcheck="false"><small class="dim">Free, from acoustid.org/new-application</small></label>
+    <label id="key-user-row"><span>Your personal key</span><input id="key-user" autocomplete="off" spellcheck="false"><small class="dim">Free, from acoustid.org/api-key after signing in. Needed from 2027. Kept on this Mac.</small></label></div>
+  <p id="hear-msg" class="dim" role="status"></p>
+  <div id="hear-found" hidden><div id="hear-rows"></div><label class="tick"><input type="checkbox" id="hear-album" checked> Also album, year, track and disc number</label><label class="tick"><input type="checkbox" id="hear-cover" checked> Also covers, for files without one</label></div>
+  <div class="ends"><button type="button" data-close>Cancel</button><button class="main" id="hear-ok"></button></div></form></dialog>
 <dialog id="folders-dlg"><strong>Folders in the library</strong><p class="dim">Audio files in these folders and their subfolders. Files are never changed.</p><div id="folders"></div>
   <div class="ends"><span><button id="add-folder">Add folder…</button> <button id="rescan">Rescan</button></span><button class="main" data-close>Done</button></div></dialog>
 <dialog id="remote-dlg"><strong>Phone remote</strong><div id="remote"></div>

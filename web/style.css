@@ -200,3 +200,13 @@ button:disabled { opacity: .45; cursor: default; }
 .with { display: grid; grid-template-columns: 1fr 120px; gap: 6px; }
 #tool-preview { height: 210px; overflow-y: auto; margin-top: 12px; padding: 0 10px; background: var(--bg); border-radius: 8px; }
 .line { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; padding: 2px 0; }
+#tag-panel .two { flex-wrap: wrap; }
+#hear-dlg { width: 760px; }
+#hear-ask label { display: grid; grid-template-columns: 130px 1fr; gap: 2px 10px; align-items: center; margin-top: 10px; }
+#hear-ask label[hidden] { display: none; }
+#hear-ask small { grid-column: 2; }
+#hear-rows { max-height: 46vh; overflow: auto; margin-bottom: 10px; }
+.heard { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 2.2fr) 44px; gap: 10px; align-items: center; padding: 4px 2px; border-bottom: 1px solid var(--line); }
+.heard select { min-width: 0; width: 100%; }
+#hear-dlg .tick { display: block; margin-top: 6px; }
+#hear-ask input { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; font: inherit; }

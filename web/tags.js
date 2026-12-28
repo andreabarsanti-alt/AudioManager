@@ -160,7 +160,7 @@ function drawPanel() {
   }
   const c = same("cover"), some = on.some(f => f.tags.cover), now = !on.length ? "" : c === null ? "several" : c, box = $("tag-cover");
   if (box.dataset.now !== now || !box.firstChild) { box.dataset.now = now; box.replaceChildren(c ? picture("", "tags/cover/" + c) : el("span", { className: "cover none", textContent: !on.length ? "" : c === null ? "Several covers" : "No cover" })); }
-  $("cover-choose").disabled = !on.length; $("cover-remove").disabled = !some;
+  $("cover-choose").disabled = $("cover-find").disabled = !on.length; $("cover-remove").disabled = !some;
   const all = $("tags-all"); if (all) { all.checked = on.length > 0 && T.list.every(f => f.on || f.problem); all.indeterminate = on.length > 0 && !all.checked; }
   const n = changedFiles().length;
   $("tags-save").textContent = n ? `Save ${files(n)}` : "Save"; $("tags-save").disabled = !n || !!T.busy;
@@ -269,21 +269,22 @@ async function renameFiles(list, say, back) {
 function fromRelease(f) {
   const r = T.release, t = r.tracks[T.match[f.id]], w = f.was;
   // Without a track, back to the file's own tags.
-  return t ? { title: t.title, artist: t.artist, album: r.album, albumArtist: r.artist, year: r.year || f.tags.year, track: `${t.number}/${r.tracks.length}` } : { title: w.title, artist: w.artist, album: w.album, albumArtist: w.albumArtist, year: w.year, track: w.track };
+  const genre = t ? f.tags.genre || r.genre : f.tags.genre === r.genre ? w.genre : f.tags.genre;
+  return { genre, ...(t ? { title: t.title, artist: t.artist, album: r.album, albumArtist: r.artist, year: r.year || f.tags.year, track: `${t.number}/${r.tracks.length}` } : { title: w.title, artist: w.artist, album: w.album, albumArtist: w.albumArtist, year: w.year, track: w.track }) };
 }
 async function tagWork(what, body, busy) {
   const mine = T, job = ++tagJob;
   let j = await tagApi(what, body);
   for (;;) {
     if (T !== mine || job !== tagJob) return null;
-    if (j.error) throw new Error(j.error);
-    if (!["reading", "searching", "looking", "saving"].includes(j.step)) return j;
+    if (j.error) throw Object.assign(new Error(j.error), { need: j.need });
+    if (!["reading", "searching", "looking", "listening", "fetching", "saving"].includes(j.step)) return j;
     busy(j); await wait(j.step === "reading" ? 80 : 250); if (T !== mine || job !== tagJob) return null; j = await tagApi("status");
   }
 }
 const lockTags = on => { if (!T) return; T.busy = on; $("tag-rows").inert = $("tag-panel").inert = on; $("tags-back").disabled = on; drawPanel(); };
 $("tags-record").onclick = () => openRecord({
-  about: "titles, artist, album, year and track numbers", record: $("tag-album").value, artist: $("tag-albumArtist").value || $("tag-artist").value,
+  about: "titles, artist, album, year, genre, track numbers and cover", record: $("tag-album").value, artist: $("tag-albumArtist").value || $("tag-artist").value,
   search: (names, busy) => tagWork("search", names, busy), stop: () => { tagJob++; return tagApi("stop"); },
   pick: async edition => {
     const mine = T, on = ticked(); lockTags(true);
@@ -292,11 +293,83 @@ $("tags-record").onclick = () => openRecord({
       const r = (await tagWork("edition", { edition, files: some }, () => tagNote("Getting the track list…")))?.release;
       if (!r) return;
       T.release = r; T.match = r.match; edit(on.filter(f => r.match[f.id] !== undefined), fromRelease); drawTags();
-      const n = Object.keys(r.match).length;
-      tagNote(`${n} of ${files(on.length)} matched. Check them, then save: nothing is written yet.`, n < on.length);
+      const n = Object.keys(r.match).length, bare = on.filter(f => r.match[f.id] !== undefined && !f.tags.cover), about = n < on.length;
+      const c = bare.length ? await getCovers([[bare, edition, r.group]]) : null; if (T !== mine) return;
+      tagNote(`${n} of ${files(on.length)} matched${coverNote(c)}. Check them, then save: nothing is written yet.`, about);
     } catch (e) { if (T === mine) tagNote(e.message, true); }
     finally { if (T === mine) lockTags(false); }
   } });
+
+// MARK: covers from the Cover Art Archive
+
+/// `wanted`: [files, release, its group]. Gives { got: files with a new cover, error }; a failure never spoils the rest.
+async function getCovers(wanted) {
+  tagNote("Getting the cover…");
+  try {
+    const by = new Map(wanted.map(([, release, group]) => [release, { release, group: group || "" }])), j = await tagWork("cover/find", { releases: [...by.values()] }, () => {});
+    if (!j) return null;
+    let got = 0; const all = new Map(); for (const [list, release] of wanted) if (j.covers[release]) for (const f of list) all.set(f, j.covers[release]);
+    got = edit([...all.keys()], f => ({ cover: all.get(f) })); return { got, error: "" };
+  } catch (e) { return { got: 0, error: e.message }; }
+}
+const coverNote = c => !c ? "" : c.got ? `, cover found for ${files(c.got)}` : c.error ? `, but no cover: ${c.error.replace(/\.$/, "")}` : ", no cover found";
+$("cover-find").onclick = () => openRecord({
+  about: "cover, which comes from coverartarchive.org", record: $("tag-album").value, artist: $("tag-albumArtist").value || $("tag-artist").value,
+  search: (names, busy) => tagWork("search", names, busy), stop: () => { tagJob++; return tagApi("stop"); },
+  pick: async (edition, x) => {
+    const mine = T, on = ticked(); lockTags(true);
+    try { const c = await getCovers([[on, edition, x.group]]); if (T === mine && c) tagNote(c.error || (c.got ? `New cover for ${files(c.got)}. Nothing is written yet.` : "This edition has no cover there, or the files already have it. Try another edition."), !c.got); }
+    finally { if (T === mine) lockTags(false); }
+  } });
+
+// MARK: recognising by sound (AcoustID)
+
+let hear = null;      // { list: the files, found: [{ f, all, at, on }] once heard, busy }
+const hearNote = (t, bad) => { $("hear-msg").textContent = t; $("hear-msg").classList.toggle("error", !!bad); };
+async function askHear(need) {
+  const k = await tagApi("keys");
+  $("key-app-row").hidden = k.builtIn || k.app && need !== "app"; $("key-user-row").hidden = k.user && need !== "user";
+  $("hear-ask").hidden = false; $("hear-found").hidden = true; $("hear-ok").disabled = false; $("hear-ok").textContent = `Recognise ${files(hear.list.length)}`;
+}
+$("tags-hear").onclick = async () => {
+  hear = { list: ticked(), found: null, busy: false }; $("key-app").value = $("key-user").value = ""; hearNote("");
+  try { await askHear(); $("hear-dlg").showModal(); } catch (e) { tagNote(e.message, true); }
+};
+$("hear-dlg").addEventListener("close", () => { if (hear?.busy) { tagJob++; tagApi("stop").catch(() => {}); } hear = null; });
+$("hear-form").onsubmit = async e => {
+  e.preventDefault(); if ($("hear-ok").disabled) return;
+  if (hear.found) return useHeard();
+  const mine = hear, app = $("key-app").value.trim(), user = $("key-user").value.trim(); $("hear-ok").disabled = true; hearNote("");
+  try {
+    const k = await tagApi("keys", { ...(app ? { app } : {}), ...(user ? { user } : {}) });
+    if (!k.app) { hearNote("Type the application key first.", true); $("hear-ok").disabled = false; return $("key-app").focus(); }
+    if (hear !== mine) return;
+    mine.busy = true; const j = await tagWork("recognise", { ids: mine.list.map(f => f.id) }, s => hearNote(`Listening… ${s.done} of ${mine.list.length}`));
+    if (!j || hear !== mine) return;
+    mine.found = mine.list.filter(f => j.heard[f.id]?.length).map(f => ({ f, all: j.heard[f.id], at: 0, on: j.heard[f.id][0].score >= .8 }));
+    drawHeard(j.problems);
+  } catch (x) { if (hear === mine) { hearNote(x.message, true); await askHear(x.need).catch(() => {}); if (x.need) $("key-" + x.need).focus(); } }
+  finally { mine.busy = false; }
+};
+function drawHeard(problems) {
+  const n = hear.found.length, left = hear.list.length - n, sure = () => { const k = hear.found.filter(x => x.on).length; $("hear-ok").textContent = k ? `Use for ${files(k)}` : "Use"; $("hear-ok").disabled = !k; };
+  $("hear-ask").hidden = true; $("hear-found").hidden = !n;
+  hearNote([n ? `${n} of ${files(hear.list.length)} recognised.` : "None of these recordings is known.", n && left ? `${left} not known.` : "", ...problems].filter(Boolean).join(" "), !n);
+  $("hear-rows").replaceChildren(...hear.found.map(x => el("div", { className: "heard" }, el("input", { type: "checkbox", checked: x.on, ariaLabel: `Use for ${x.f.file}`, onchange: e => { x.on = e.target.checked; sure(); } }),
+    el("span", { className: "cut dim", textContent: x.f.file, title: `${x.f.place}/${x.f.file}` }),
+    el("select", { ariaLabel: `What ${x.f.file} is`, onchange: e => { x.at = +e.target.value; } }, ...x.all.map((c, i) => el("option", { value: i, textContent: [`${c.title} – ${c.artist}`, c.album, c.about].filter(Boolean).join(" · ") }))),
+    el("span", { className: "num dim", textContent: `${Math.round(x.all[0].score * 100)}%`, title: "How well the sound fits" }))));
+  sure();
+}
+async function useHeard() {
+  const mine = T, used = hear.found.filter(x => x.on).map(x => [x.f, x.all[x.at]]), by = new Map(used), album = $("hear-album").checked, covers = $("hear-cover").checked; $("hear-dlg").close(); lockTags(true);
+  try {
+    // Only what is known: an empty field never clears one.
+    edit([...by.keys()], f => { const c = by.get(f); return Object.fromEntries(["title", "artist", ...(album ? ["album", "albumArtist", "year", "track", "disc"] : [])].filter(k => c[k]).map(k => [k, c[k]])); });
+    const bare = covers ? used.filter(([f, c]) => !f.tags.cover && c.release).map(([f, c]) => [[f], c.release, c.group]) : [], c = bare.length ? await getCovers(bare) : null;
+    if (T === mine) tagNote(`${files(used.length)} filled in${coverNote(c)}. Check them, then save: nothing is written yet.`);
+  } finally { if (T === mine) lockTags(false); }
+}
 
 // MARK: saving
 

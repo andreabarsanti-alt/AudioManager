@@ -84,6 +84,14 @@ How AudioManager works and why. Files are in `app/Sources/AudioManager/` unless 
 - Renaming never replaces a file (`RENAME_EXCL`). A file's id comes from its path, so `Library.renamed` keeps the earlier id
   working: for the queue, the Split tab and the editor.
 - `TagEditor.match` pairs files and tracks by title, length (±5%) and number, for the best total. The user checks it.
+- `AcoustID.swift` recognises published songs, only in Tags (Andrea, 2026-12-28: not in Split). `fpcalc`, Chromaprint's own program, is in
+  `Contents/Helpers`; `build-app.sh` downloads it and checks its checksum.
+- AcoustID wants two keys: the application's (`AcoustID.builtIn`, made to be public; asked for while empty) and, from 2027, each
+  person's own, which stays in the preferences and never goes in the code or back to the page.
+- A song is on many releases. `rank` prefers the record that most files of a folder and album are on, then plain albums to
+  compilations, then the earliest edition. Only fits of 80% and more are ticked at first.
+- `CoverArt` asks for the edition's front, then for any edition of the record. The archive may redirect to http, which macOS
+  refuses, so that is turned into https.
 - The search dialog is shared with vinyl records: `openRecord` in `web/split.js`. The editor is `web/tags.js`.
 
 ## Suggesting titles

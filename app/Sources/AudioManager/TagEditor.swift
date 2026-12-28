@@ -7,10 +7,10 @@ final class TagEditor: @unchecked Sendable {
     struct File: Encodable { var id: String; var file: String; var place: String; var folderId: String; var duration: Double; var tags: TagFields; var cover: String; var quality: Quality; var problem: String? }
     struct Release: Encodable {
         struct Track: Encodable { var title: String; var artist: String; var number: Int; var label: String; var seconds: Double? }
-        var artist: String, album: String, year: String, tracks: [Track]
+        var artist: String, album: String, year: String, genre: String, group: String, tracks: [Track]
         var match: [String: Int]        // file → place in `tracks`
     }
-    struct Status: Encodable { var step = ""; var error: String?; var editions: [Edition]?; var release: Release?; var files: [File]?; var done = 0; var problems: [String] = [] }
+    struct Status: Encodable { var step = ""; var error: String?; var editions: [Edition]?; var release: Release?; var files: [File]?; var done = 0; var problems: [String] = []; var need: String?; var heard: [String: [AcoustID.Candidate]]?; var covers: [String: String]? }
 
     private let library: Library, splitter: Splitter
     private let lock = NSLock()
@@ -59,7 +59,9 @@ final class TagEditor: @unchecked Sendable {
     private static func name(_ d: Data) -> String { SHA256.hash(data: d).prefix(12).map { String(format: "%02x", $0) }.joined() }
 
     func addCover(_ url: URL) throws -> String {
-        let d = try Data(contentsOf: url)
+        try addCover(Data(contentsOf: url))
+    }
+    private func addCover(_ d: Data) throws -> String {
         guard TagFile.kind(d) != nil else { throw AppError("Choose a JPEG or PNG picture.") }
         guard d.count <= 10 << 20 else { throw AppError("This picture is larger than 10 MB.") }
         let n = Self.name(d); locked { pictures[n] = d }
@@ -86,7 +88,7 @@ final class TagEditor: @unchecked Sendable {
         let mine = try start(step)
         Task.detached(priority: .userInitiated) { [self] in
             do { finish(mine, try await work { self.locked { self.job != mine } }) }
-            catch { finish(mine, Status(step: step, error: error.localizedDescription)) }
+            catch { finish(mine, Status(step: step, error: error.localizedDescription, need: (error as? KeyNeeded)?.which)) }
         }
         return status
     }
@@ -102,7 +104,46 @@ final class TagEditor: @unchecked Sendable {
         return try lookUp("looking") {
             let r = try await Records.tracks(w.edition, cancelled: $0)
             let list = r.tracks.map { t in Release.Track(title: t.title, artist: t.artist, number: t.number, label: t.label, seconds: t.seconds) }
-            return Status(step: "looked", release: Release(artist: r.artist, album: r.album, year: r.year, tracks: list, match: Self.match(w.files, r.tracks)))
+            return Status(step: "looked", release: Release(artist: r.artist, album: r.album, year: r.year, genre: r.genre, group: r.group, tracks: list, match: Self.match(w.files, r.tracks)))
+        }
+    }
+
+    /// Recognises these files by their sound. The status has what each may be, best first; nothing for unknown ones.
+    func recognise(_ ids: [String]) throws -> Status {
+        guard !ids.isEmpty else { throw AppError("Tick the files to recognise.") }
+        guard ids.count <= 300 else { throw AppError("Tick at most 300 files at a time: these are \(ids.count).") }
+        guard !AcoustID.appKey.isEmpty else { throw AppError("AcoustID needs an application key.") }
+        let mine = try start("listening")
+        Task.detached(priority: .userInitiated) { [self] in
+            let gone = { self.locked { self.job != mine } }
+            do {
+                var found: [String: [AcoustID.Candidate]] = [:], together: [String: String] = [:], album = together, problems: [String] = []
+                for (n, id) in ids.enumerated() {
+                    if gone() { return }
+                    finish(mine, Status(step: "listening", done: n))
+                    guard let url = library.url(id), let t = library.track(id) else { continue }
+                    together[id] = t.folderId + "\0" + t.album; album[id] = t.album
+                    guard let p = try AcoustID.fingerprint(url) else { problems.append("\(t.file): this Mac could not make a fingerprint."); continue }
+                    found[id] = try await AcoustID.lookup(t.duration > 0 ? t.duration : p.seconds, p.print, cancelled: gone)
+                }
+                finish(mine, Status(step: "heard", done: ids.count, problems: problems, heard: AcoustID.rank(found, together: together, album: album)))
+            } catch { finish(mine, Status(step: "listening", error: error.localizedDescription, need: (error as? KeyNeeded)?.which)) }
+        }
+        return status
+    }
+
+    /// Front covers of these releases. The status has their names; releases without one are left out.
+    func findCovers(_ raw: Data) throws -> Status {
+        struct In: Decodable { struct One: Decodable { var release: String; var group: String? }; var releases: [One] }
+        let list = try JSONDecoder().decode(In.self, from: raw).releases
+        guard list.count <= 300 else { throw AppError("These are too many records at once.") }
+        return try lookUp("fetching") { cancelled in
+            var out: [String: String] = [:]
+            for x in list {
+                if cancelled() { throw CancellationError() }
+                if let d = try await CoverArt.front(release: x.release, group: x.group ?? "") { out[x.release] = try self.addCover(d) }
+            }
+            return Status(step: "fetched", covers: out)
         }
     }
 

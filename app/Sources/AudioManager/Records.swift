@@ -1,7 +1,7 @@
 import Foundation
 
 /// One edition of a record, as listed by MusicBrainz.
-struct Edition: Codable { var id: String; var title: String; var artist: String; var about: String }
+struct Edition: Codable { var id: String; var title: String; var artist: String; var about: String; var group: String? }
 
 struct RecordTrack { var title: String; var artist: String; var number: Int; var label: String; var side: String; var seconds: Double? }
 
@@ -59,8 +59,9 @@ enum Records {
     private struct Medium: Decodable { var position: Int?; var format: String?; var tracks: [Track]?; var count: Int?
         enum CodingKeys: String, CodingKey { case position, format, tracks, count = "track-count" } }
     private struct Release: Decodable { var id: String; var title: String; var date: String?; var country: String?; var disambiguation: String?
-        var credit: [Credit]?; var labels: [Label]?; var media: [Medium]?
-        enum CodingKeys: String, CodingKey { case id, title, date, country, disambiguation, media, credit = "artist-credit", labels = "label-info" }
+        var credit: [Credit]?; var labels: [Label]?; var media: [Medium]?; var group: Group?
+        struct Group: Decodable { struct Genre: Decodable { var name: String; var count: Int }; var id: String?; var genres: [Genre]? }
+        enum CodingKeys: String, CodingKey { case id, title, date, country, disambiguation, media, group = "release-group", credit = "artist-credit", labels = "label-info" }
         var artist: String { Records.names(credit) } }
     private static func names(_ c: [Credit]?) -> String { (c ?? []).map { $0.name + ($0.joinphrase ?? "") }.joined() }
     private struct Found: Decodable { var releases: [Release] }
@@ -83,15 +84,15 @@ enum Records {
                 let format = formats.first.map { (formats.count > 1 ? "\(formats.count) × " : "") + $0 }
                 let label = r.labels?.compactMap { $0.label?.name }.first
                 let about = [r.date.map { String($0.prefix(4)) }, r.country, label, format, n > 0 ? "\(n) tracks" : nil, r.disambiguation]
-                return Edition(id: r.id, title: r.title, artist: r.artist, about: about.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                return Edition(id: r.id, title: r.title, artist: r.artist, about: about.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "), group: r.group?.id)
             }
         }
         return []
     }
 
-    static func tracks(_ id: String, cancelled: () -> Bool) async throws -> (artist: String, album: String, year: String, tracks: [RecordTrack]) {
+    static func tracks(_ id: String, cancelled: () -> Bool) async throws -> (artist: String, album: String, year: String, genre: String, group: String, tracks: [RecordTrack]) {
         guard UUID(uuidString: id) != nil else { throw AppError("Unknown record.") }
-        let d = try await service.get("release/" + id, ["inc": "recordings artist-credits"], cancelled: cancelled)
+        let d = try await service.get("release/" + id, ["inc": "recordings artist-credits release-groups genres"], cancelled: cancelled)
         let r = try JSONDecoder().decode(Release.self, from: d)
         var out: [RecordTrack] = []
         for (i, m) in (r.media ?? []).enumerated() {
@@ -103,7 +104,9 @@ enum Records {
             }
         }
         guard !out.isEmpty else { throw AppError("This edition has no track list. Choose another one.") }
-        return (r.artist, r.title, String((r.date ?? "").prefix(4)), out)
+        // The genre most people chose, in capitals: "Trip Hop".
+        let genre = r.group?.genres?.max { ($0.count, $1.name) < ($1.count, $0.name) }?.name.split(separator: " ").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
+        return (r.artist, r.title, String((r.date ?? "").prefix(4)), genre ?? "", r.group?.id ?? "", out)
     }
 
     // MARK: placing the tracks

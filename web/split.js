@@ -228,7 +228,7 @@ $("record-form").onsubmit = async e => {
     const j = await recordFor.search({ record: $("r-record").value, artist: $("r-artist").value }, () => recordNote("Searching… MusicBrainz is often busy, so this can take a while."));
     if (j?.editions) {
       recordNote(j.editions.length ? "Choose your edition. If unsure, any with the same tracks will do." : "Nothing found. Check the spelling, or leave the artist empty.");
-      $("editions").replaceChildren(...j.editions.map(x => el("button", { onclick: () => { $("record-dlg").close(); recordFor.pick(x.id); } },
+      $("editions").replaceChildren(...j.editions.map(x => el("button", { onclick: () => { $("record-dlg").close(); recordFor.pick(x.id, x); } },
         el("span", { textContent: `${x.title} – ${x.artist}` }), el("small", { className: "dim", textContent: x.about }))));
     }
   } catch (x) { recordNote(x.message, true); }
