@@ -2,7 +2,7 @@ import AppKit
 import UniformTypeIdentifiers
 import WebKit
 
-final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, WKUIDelegate {
     var window: NSWindow?
     var webView: WKWebView?
     var api: API!
@@ -35,7 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate {
         api.setUpData = { [weak self] in self?.chooseDataFolder() }
         api.installUpdate = { [weak self] in self?.install($0) }
         if !Settings.shared.testing {
-            DispatchQueue.global(qos: .utility).async { [api] in _ = api!.splitter.store.status(fetch: true) }
+            if AutoSync.mode == .off, !AutoSync.trial { DispatchQueue.global(qos: .utility).async { [api] in _ = api!.splitter.store.status(fetch: true) } }
             DispatchQueue.global(qos: .utility).async { [api] in
                 let u = Update.check()
                 NSLog("Update check: %@", u.error ?? "latest \(u.latest ?? "?"), this is \(u.current)")
@@ -69,6 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate {
         }
         api.port = port
         print("ready \(port)"); fflush(stdout)
+        api.autoSync.opened()
         if !headless { showWindow() }
     }
 
@@ -102,9 +103,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    func applicationDidBecomeActive(_ note: Notification) { if api != nil, api.port != 0 { api.autoSync.cameBack() } }
+    func applicationDidResignActive(_ note: Notification) { if api != nil, api.port != 0 { api.autoSync.left() } }
+
+    /// Sends what is left to send, for 5 seconds at most.
+    private var synced = false
+    func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
+        guard let api, api.splitter.store.attached else { return .terminateNow }
+        api.player.pause(); window?.orderOut(nil)
+        api.autoSync.quit { self.synced = true; app.reply(toApplicationShouldTerminate: true) }
+        return .terminateLater
+    }
+
     // The speech engine aborts if the process winds down normally while it is listening.
     func applicationWillTerminate(_ note: Notification) {
-        api?.splitter.store.commit("Update AudioManager data")
+        if !synced { api?.splitter.store.commit("Update AudioManager data") }
         if api?.splitter.listening == true { UserDefaults.standard.synchronize(); _exit(0) }
     }
 
@@ -260,6 +273,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate {
     @objc func chooseDataFolderMenu(_ sender: Any?) { chooseDataFolder() }
     @objc func syncData(_ sender: Any?) { showWindow(); webView?.evaluateJavaScript("$('sync').click()") }
 
+    @objc func setAutoSync(_ sender: NSMenuItem) { if let m = sender.representedObject as? String, let mode = AutoSync.Mode(rawValue: m) { api.autoSync.changed(mode) } }
+    func validateMenuItem(_ i: NSMenuItem) -> Bool {
+        if i.action == #selector(setAutoSync(_:)) { i.state = i.representedObject as? String == AutoSync.mode.rawValue ? .on : .off }
+        return true
+    }
+
     @objc func openMain(_ s: Any?) { if api.port != 0 { showWindow() } }
     @objc func togglePlay(_ s: Any?) { api.player.toggle() }
     @objc func nextTrack(_ s: Any?) { api.player.next() }
@@ -272,10 +291,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate {
             let host = NSMenuItem(title: title, action: nil, keyEquivalent: ""); host.submenu = m; main.addItem(host)
         }
         func item(_ t: String, _ a: Selector, _ k: String = "") -> NSMenuItem { NSMenuItem(title: t, action: a, keyEquivalent: k) }
+        let auto = NSMenuItem(title: "Automatic Sync", action: nil, keyEquivalent: ""); auto.submenu = NSMenu(title: auto.title)
+        for m in AutoSync.Mode.allCases {
+            let i = item(m.title, #selector(setAutoSync(_:))); i.representedObject = m.rawValue; auto.submenu!.addItem(i)
+        }
         sub("AudioManager", [
             item("About AudioManager", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
             item("Check for Updates…", #selector(checkForUpdates(_:))), .separator(),
-            item("Sync", #selector(syncData(_:)), "s"),
+            item("Sync", #selector(syncData(_:)), "s"), auto,
             item("Change Data Folder…", #selector(chooseDataFolderMenu(_:))),
             item("Data Repository…", #selector(editDataRepo(_:))),
             item("Show Data Folder in Finder", #selector(revealDataFolder(_:))), .separator(),

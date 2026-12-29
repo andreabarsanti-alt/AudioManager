@@ -42,6 +42,7 @@ final class Splitter: @unchecked Sendable {
     }
     func data(_ id: String, _ url: URL) throws -> Opened {
         let f = try measured(id)
+        store.edit(id, url)
         let saved = store.cuts(id, url)
         return Opened(duration: f.duration, peaksPerSecond: Analysis.peaksPerSecond, peaks: Data(f.peaks).base64EncodedString(),
                       saved: saved, folder: folder(url).path, format: Export.sameFormat(url), speechReady: Speech.ready)
@@ -63,6 +64,8 @@ final class Splitter: @unchecked Sendable {
         return ["exporting", "model", "titles", "searching", "placing"].contains(j.step)
     }
     func working(_ id: String) -> Bool { locked { busy(id) } }
+    /// A task is running on any recording.
+    var active: Bool { locked { jobs.contains { busy($0.key) || ($0.value.step == "measuring" && $0.value.error == nil) } } }
     var listening: Bool { locked { jobs.values.contains { $0.error == nil && ["model", "titles"].contains($0.step) } } }
     func stop(_ id: String) { locked { _ = stopping.insert(id) } }
 
@@ -87,6 +90,7 @@ final class Splitter: @unchecked Sendable {
         }
         guard begin else { throw AppError("Something else is still running on this recording.") }
         Task.detached(priority: .userInitiated) { [self] in
+            defer { store.taskEnded?() }
             let cancelled = { [self] in locked { stopping.contains(id) } }
             do {
                 try Speech.download(cancelled: cancelled) { [self] p in locked { jobs[id]?.progress = p } }
@@ -130,6 +134,7 @@ final class Splitter: @unchecked Sendable {
         }
         guard begin else { throw AppError("Something else is still running on this recording.") }
         Task.detached(priority: .userInitiated) { [self] in
+            defer { store.taskEnded?() }
             let cancelled = { [self] in locked { stopping.contains(id) } }
             do {
                 if edition.isEmpty {
@@ -179,7 +184,7 @@ final class Splitter: @unchecked Sendable {
                 remember(songs)
                 locked { jobs[id]?.step = "exported" }
             } catch { locked { jobs[id]?.error = error.localizedDescription } }
-            done()
+            done(); store.taskEnded?()
         }
         return status(id)
     }

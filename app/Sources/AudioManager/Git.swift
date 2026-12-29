@@ -2,15 +2,17 @@ import Foundation
 
 /// The data folder is a clone of one branch of your own private data repository (a setting: `DataRepo`;
 /// the code is in the public AudioManager repository). Every change is committed at once (no network);
-/// Sync commits, pulls with rebase and pushes.
+/// `Sync.swift` exchanges the commits with the other Macs.
 struct Git {
     let root: URL
     static let exe = "/usr/bin/git"
     static var dataBranch: String { DataRepo.branch }
 
+    /// Housekeeping stays in the command itself: nothing of it goes on after the app has quit.
+    var options: [String] { ["-c", "safe.directory=\(root.path)", "-c", "gc.autoDetach=false", "-c", "maintenance.autoDetach=false"] }
     func run(_ args: String...) throws -> String { try run(args) }
     func run(_ args: [String]) throws -> String {
-        let r = try runCommand(Self.exe, ["-c", "safe.directory=\(root.path)"] + args, cwd: root)
+        let r = try GitRun.run(options + args, in: root, limit: 60)
         guard r.status == 0 else { throw AppError(r.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
         return r.output
     }
@@ -34,7 +36,7 @@ struct Git {
     /// No network unless `fetch`.
     func status(fetch: Bool = false) -> Status {
         guard isRepo else { return Status(repo: false) }
-        if fetch { _ = try? run("fetch", "-q") }
+        if fetch { _ = try? GitRun.run(options + ["fetch", "-q"], in: root, limit: 30, network: true, ssh: "ssh -oBatchMode=yes") }
         let lines = ((try? run("status", "--porcelain", "--branch")) ?? "").split(separator: "\n")
         var s = Status(repo: true, changes: max(0, lines.count - 1))
         if let head = lines.first, head.hasPrefix("## ") {
@@ -48,33 +50,12 @@ struct Git {
     }
 
     /// Commit whatever changed. No-op when nothing changed or this is not a repo. Local only.
-    @discardableResult
-    func commit(_ message: String) -> Bool {
-        guard isRepo else { return false }
+    func commit(_ message: String) throws {
+        guard isRepo else { return }
         let l = DataLock.of(root); l.lock(); defer { l.unlock() }
-        _ = try? run("add", "-A")
-        guard let st = try? run("status", "--porcelain"), !st.isEmpty else { return false }
-        return (try? run("commit", "-q", "-m", message)) != nil
-    }
-
-    /// Commit, pull (rebase), push. A failed pull is aborted: nothing changes locally.
-    func sync() throws -> String {
-        guard isRepo else { throw AppError("The data folder is not a git checkout of the data repository (branch \(Self.dataBranch)).") }
-        let l = DataLock.of(root); l.lock(); defer { l.unlock() }
-        commit("Update AudioManager data")
-        let before = (try? run("rev-parse", "HEAD"))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        do {
-            _ = try run("pull", "--rebase", "-q")
-        } catch {
-            _ = try? run("rebase", "--abort")
-            let lines = error.localizedDescription.split(separator: "\n").map(String.init)
-            let first = lines.first { $0.contains("CONFLICT") } ?? lines.first ?? ""
-            throw AppError("Pull failed, nothing was changed locally.\n\(first)\n\nThe same item was changed here and on another Mac. "
-                           + "Resolve it by hand in the data folder (git pull --rebase), then Sync again.")
-        }
-        let pulled = ((try? run("diff", "--name-only", before, "HEAD")) ?? "").split(separator: "\n")
-        do { _ = try run("push", "-q") } catch { throw AppError("Saved here, but not sent to GitHub: \(error.localizedDescription)") }
-        return pulled.isEmpty ? "Synced" : "Synced: \(pulled.count == 1 ? "1 change" : "\(pulled.count) changes") from another Mac"
+        guard !rebasing else { throw AppError("A rebase in the data folder is not finished.") }
+        _ = try run("add", "-A")
+        if try !run("status", "--porcelain").isEmpty { _ = try run("commit", "-q", "-m", message) }
     }
 
     /// Clone only the data branch.
@@ -109,17 +90,17 @@ final class DataLock: @unchecked Sendable {
     private nonisolated(unsafe) static var all: [String: DataLock] = [:]
     private static let allLock = NSLock()
 
-    static func of(_ root: URL) -> DataLock {
+    static func of(_ root: URL, _ name: String = "audiomanager") -> DataLock {
         allLock.lock(); defer { allLock.unlock() }
         let key = root.standardizedFileURL.path
-        if let l = all[key] { return l }
-        let l = DataLock(path: key); all[key] = l; return l
+        if let l = all[key + "/" + name] { return l }
+        let l = DataLock(path: key, name); all[key + "/" + name] = l; return l
     }
 
-    private init(path: String) {
+    private init(path: String, _ name: String) {
         var isDir: ObjCBool = false
         let inGit = FileManager.default.fileExists(atPath: path + "/.git", isDirectory: &isDir) && isDir.boolValue
-        self.path = path + (inGit ? "/.git/audiomanager.lock" : "/.audiomanager.lock")
+        self.path = path + (inGit ? "/.git/\(name).lock" : "/.\(name).lock")
     }
 
     func lock() {
@@ -127,6 +108,7 @@ final class DataLock: @unchecked Sendable {
         depth += 1
         guard depth == 1 else { return }
         fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0o666)
+        if fd < 0 { fd = open(path, O_RDONLY | O_CLOEXEC) }     // made by another account
         if fd >= 0 { while flock(fd, LOCK_EX) != 0 && errno == EINTR {} }
     }
 

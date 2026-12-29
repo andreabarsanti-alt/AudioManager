@@ -96,7 +96,15 @@ only what lacks a title, artist, album, year or number. Up to 5000 files open at
 `audiomanager` unless you change it. The branch must exist; the Mac must be signed in to GitHub for git
 (`gh auth login`) and have the Command Line Tools. Clone it, or choose a folder where it is checked out. Changes are
 committed as you work; Sync pulls and pushes. A recording is recognised by its content, wherever each Mac keeps it.
-If the same recording's cuts were changed on two Macs, Sync stops and changes nothing. Without Sync, everything stays in
+If the same recording's cuts were changed on two Macs, Sync stops and changes nothing. A newer version may change how the
+data is stored: then Sync asks you to update AudioManager on this Mac first.
+
+It also syncs by itself: when you open the app, come back to it, leave it, after a long task, and when you quit (which can
+then take up to 5 seconds). Playing is never affected. Choose in the AudioManager menu, **Automatic Sync**: *Sends Too*,
+*Only Receives* or *Off*. Offline, it just tries again later. After a conflict it stops until you press Sync successfully.
+New cuts of a recording you have open in Split come in when you close it.
+
+Without a repository, everything stays in
 `~/Library/Application Support/AudioManager`.
 
 ## Build and test

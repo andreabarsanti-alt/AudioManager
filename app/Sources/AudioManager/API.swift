@@ -8,6 +8,7 @@ final class API: @unchecked Sendable {
     let player: Player
     let splitter = Splitter()
     let tagEditor: TagEditor
+    let autoSync: AutoSync
     let webDir: URL
     let windowKey = Settings.shared.arg("--window-key") ?? randomToken()
     var port: UInt16 = 0
@@ -20,7 +21,9 @@ final class API: @unchecked Sendable {
 
     init(library: Library, player: Player, webDir: URL) {
         self.library = library; self.player = player; self.webDir = webDir
-        tagEditor = TagEditor(library: library, splitter: splitter)
+        let tagEditor = TagEditor(library: library, splitter: splitter)
+        self.tagEditor = tagEditor
+        autoSync = AutoSync(store: splitter.store) { [splitter] in splitter.active || tagEditor.active }
         if phoneKey.isEmpty { phoneKey = Settings.shared.arg("--phone-key") ?? randomToken() }
     }
 
@@ -79,13 +82,22 @@ final class API: @unchecked Sendable {
             case ("POST", "/api/reveal"):
                 if let u = (body["id"] as? String).flatMap(library.url) { main { NSWorkspace.shared.activateFileViewerSelecting([u]) } }
                 return try json(["ok": true])
-            case ("GET", "/api/data"): return try json(splitter.store.status())
+            case ("GET", "/api/data"):
+                var s = splitter.store.status(); s.note = s.note ?? autoSync.note
+                return try json(s)
+            case ("POST", "/api/data/seen"): splitter.store.git.pause?.seen = true; return try json(["ok": true])
+            // What macOS tells the app; only for tests.
+            case ("POST", "/api/data/event") where AutoSync.trial:
+                switch body["event"] as? String { case "back": autoSync.cameBack(); case "left": autoSync.left(); case "quit": DispatchQueue.main.async { NSApp.terminate(nil) }; default: break }
+                return try json(["ok": true])
             case ("POST", "/api/sync"):
                 // The first time: pick or clone the data folder.
                 if !splitter.store.attached { dialog { self.setUpData?() } }
-                guard splitter.store.attached else { return try json(["message": ""]) }
+                guard splitter.store.attached else { return try json(Answer(message: "")) }
                 for id in library.all.map(\.id) + library.recordings.list().map(\.id) { if let u = library.url(id) { splitter.store.adopt(id, u) } }
-                return try json(["message": splitter.store.sync()])
+                let r = try splitter.store.sync()
+                autoSync.clear()
+                return try json(Answer(message: r.message, reopen: r.reopen))
             case ("GET", "/api/update"): return try json(update)
             case ("POST", "/api/update/install"):
                 if let u = update, u.newer { main { installUpdate?(u) } }
@@ -99,6 +111,7 @@ final class API: @unchecked Sendable {
         } catch { return .error(400, error.localizedDescription) }
     }
 
+    private struct Answer: Encodable { var message: String; var reopen = false }
     private func json<T: Encodable>(_ v: T) throws -> Response { Response(body: try JSONEncoder().encode(v)) }
     private func main<T>(_ f: () throws -> T) rethrows -> T { try DispatchQueue.main.sync(execute: f) }
 
@@ -168,6 +181,7 @@ final class API: @unchecked Sendable {
         case "remove":
             if let id = b["id"] as? String { splitter.stop(id); library.recordings.remove(id) }
             return try json(library.recordings.list())
+        case "close": if let id = b["id"] as? String { splitter.store.closed(id) }; return try json(["ok": true])
         default: break
         }
         guard let id = b["id"] as? String, let url = library.recording(id) else { throw AppError("This recording is not in the list. Add it again.") }

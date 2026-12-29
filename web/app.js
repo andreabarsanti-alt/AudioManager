@@ -151,23 +151,30 @@ if (phone) {
   const tab = q => { $("queue-pane").hidden = !q; $("library-pane").hidden = q; $("tab-queue").classList.toggle("on", q); $("tab-library").classList.toggle("on", !q); };
   $("tab-library").onclick = () => tab(false); $("tab-queue").onclick = () => tab(true);
 } else {
-  const syncState = async () => {
+  // The automatic syncs only speak here. What the button said stays until they have something new to say.
+  let note = "";
+  const syncState = async byHand => {
     try {
       const d = await api("data"), g = d.git, n = [];
+      if (d.note !== note && !byHand) { $("sync-msg").textContent = $("sync-msg").title = d.note || ""; $("sync-msg").className = "dim cut small"; }
+      note = d.note;
+      if (d.alert && !$("sync-dlg").open) { $("sync-about").textContent = d.alert; $("sync-dlg").showModal(); api("data/seen", {}).catch(() => {}); }
       if (d.attached && !g.repo) n.push("not a repository");
       if (g.changes) n.push(`${g.changes} unsaved`); if (g.ahead) n.push(`${g.ahead} to push`); if (g.behind) n.push(`${g.behind} to pull`);
       if (!$("sync").disabled) $("sync").textContent = n.length ? `Sync (${n.join(", ")})` : d.attached ? "Sync" : "Sync…";
     } catch {}
   };
   $("sync").onclick = async () => {
-    $("sync").disabled = true; $("sync").textContent = "Syncing…"; $("sync-msg").textContent = "";
+    $("sync").disabled = true; $("sync").textContent = "Syncing…"; $("sync-msg").textContent = ""; $("sync-msg").className = "dim cut";
     try {
+      await flushCuts();
       const r = await fetch("/api/sync", { method: "POST", headers: { "X-Key": key }, body: "{}" }), j = await r.json();   // no time limit: it can wait for a dialog
       $("sync-msg").textContent = j.message || j.error || ""; $("sync-msg").title = $("sync-msg").textContent; $("sync-msg").classList.toggle("error", !r.ok);
+      if (j.reopen) await rereadCuts();
     } catch (e) { fail(e); }
-    $("sync").disabled = false; syncState();
+    $("sync").disabled = false; syncState(true);
   };
-  syncState(); setInterval(syncState, 15000);
+  syncState(); setInterval(() => syncState(), 15000);
   const lookForUpdate = async () => {
     try {
       const u = await api("update"); if (!u?.newer) return;

@@ -116,6 +116,20 @@ How AudioManager works and why. Files are in `app/Sources/AudioManager/` unless 
 
 - `DataFolder` keeps cuts keyed by the recording's content, and known songs as JSONL. Never recordings.
 - It syncs with the `audiomanager` branch of the private AppData repository. The repository URL is a setting.
+- `Sync.swift`: commit, fetch, check of the data version, rebase, push; the same for the button and for `AutoSync`. One sync at a time per
+  checkout (`audiomanager-sync.lock`), but the data itself is only locked for commit and rebase, so saving never waits for the network.
+- `AutoSync` runs 1 s after opening, on coming back (at most once a minute), on leaving, 3 s after a task (`DataFolder.taskEnded`) and on
+  quitting. The last three only when something is unsent. It waits while `Splitter.active` or `TagEditor.active`. Scanning the library doesn't
+  use the data. The setting is `autoSync` in the preferences; it is off with `--port`, `--data`, `--store` or `AM_SNAPSHOT`, unless
+  `AM_AUTOSYNC` is `sends` or `receives`.
+- The page saves whole cuts, so an old page would undo another Mac's changes. An automatic sync that brings cuts of the recording open in
+  Split therefore waits until it is closed; after one by hand the page reads them again. Nothing else from the data is kept in memory,
+  so nothing is reloaded, and the player isn't involved.
+- Quitting: `stop` ends git with its helpers (each command is a process group) after 4 s, and the app quits by 5 s. A rebase is marked with
+  `.git/audiomanager-rebase`, so that one cut short is undone at the next start, while one made by hand is left alone.
+- A conflict is kept in `.git/audiomanager-paused.json` until a sync by hand works, for all accounts of the checkout. Told once.
+- `Git.dataFormat`: raise it when older versions can't handle the data any more, and then also write `data-format.json`
+  (`{"version": N}`). Versions that know less neither pull nor push.
 - `Update.swift` installs new versions from the GitHub releases. There are two zips: `AudioManager.zip`
   (universal; versions up to 0.0.3 only know this name, so keep it) and `AudioManager-AppleSilicon.zip`. A copy without Intel
   code takes the second, or the first if a release doesn't have it.
@@ -124,4 +138,4 @@ How AudioManager works and why. Files are in `app/Sources/AudioManager/` unless 
 
 `tests/run.sh` checks Apple silicon and Intel at the same time, without sound, on audio made by `make-concerts.sh`:
 `player.py`, `split.py` (cuts, exports, fades), `vinyl.py` (a made-up record, with a stand-in for MusicBrainz),
-`tags.py` (every format, sound and other tags unchanged), `qta.py`, `sync.py` (makes its own repository), `library.js` (albums, covers, the queue; Mac and phone), `backup.js` (made-up lists of Backup Manager) and `ui.js` (pages).
+`tags.py` (every format, sound and other tags unchanged), `qta.py`, `sync.py` and `sync-page.js` (make their own repository; the automatic syncs too, with the app told to come back, leave and quit through `/api/data/event`), `library.js` (albums, covers, the queue; Mac and phone), `backup.js` (made-up lists of Backup Manager) and `ui.js` (pages).

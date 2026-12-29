@@ -16,6 +16,7 @@ input[type=search] { background: var(--panel); border: 1px solid var(--line); bo
 .num { font-variant-numeric: tabular-nums; }
 .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .error { color: var(--accent); }
+#sync-msg.small { font-size: 12px; }
 
 /* Mac window */
 .desk { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) clamp(200px, 27vw, 300px); }

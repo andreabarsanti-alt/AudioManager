@@ -18,7 +18,8 @@ final class TagEditor: @unchecked Sendable {
     init(library: Library, splitter: Splitter) { self.library = library; self.splitter = splitter }
     private func locked<T>(_ f: () throws -> T) rethrows -> T { lock.lock(); defer { lock.unlock() }; return try f() }
     var status: Status { locked { now } }
-    var saving: Bool { locked { now.step == "saving" } }
+    /// Writing files, or recognising songs.
+    var active: Bool { locked { ["saving", "renaming", "listening"].contains(now.step) && now.error == nil } }
 
     /// Reads the tags of these files, from anywhere in the library. The status has the result.
     func open(_ ids: [String]) throws -> Status {
@@ -225,7 +226,7 @@ final class TagEditor: @unchecked Sendable {
             }
             s.step = "saved"
             finish(mine, s)
-            library.rescan()
+            library.rescan(); splitter.store.taskEnded?()
         }
         return status
     }

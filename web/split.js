@@ -46,6 +46,18 @@ async function detect() {
 let saveTimer;
 function body() { return { artist: $("s-artist").value, album: $("s-album").value, songs: S.songs, fadeIn: +$("fade-in").value, fadeOut: +$("fade-out").value }; }
 function save() { clearTimeout(saveTimer); const mine = S; saveTimer = setTimeout(() => { if (S === mine) splitApi("save", body()).catch(e => message(e.message, true)); }, 400); }
+// Before a sync by hand, and after one that brought other cuts for this recording.
+async function flushCuts() { if (!S?.peaks) return; clearTimeout(saveTimer); await splitApi("save", body()); }
+function showCuts(saved) {
+  $("s-artist").value = saved.artist; $("s-album").value = saved.album;
+  $("fade-in").value = saved.fadeIn ?? 0; $("fade-out").value = saved.fadeOut ?? 0; fadeNote();
+  S.songs = saved.songs; drawSongs();
+}
+async function rereadCuts() {
+  const mine = S; if (!S?.peaks) return;
+  const d = await splitApi("data");
+  if (S === mine && d.saved) { showCuts(d.saved); message("Another Mac changed these cuts: here they are."); }
+}
 function changed() { S.songs.sort((a, b) => a.start - b.start); drawSongs(); save(); }
 
 async function playFrom(t) {
@@ -270,7 +282,9 @@ $("export").onclick = async () => {
 function closeSplit() {
   clearTimeout(saveTimer);
   splitApi("stop").catch(() => {});
-  if (S.peaks) splitApi("save", body()).catch(fail);
+  // Changes from other Macs to this recording may come in once its cuts are saved.
+  const id = S.id, saved = S.peaks ? splitApi("save", body()).catch(fail) : Promise.resolve();
+  saved.then(() => { if (S?.id !== id) api("split/close", { id }).catch(() => {}); });
   $("split-edit").hidden = true; $("split-pick").hidden = false; S = null; drawPickers();
 }
 $("split-back").onclick = closeSplit;

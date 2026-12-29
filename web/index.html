@@ -8,7 +8,7 @@
 <header id="top" class="bar">
   <nav id="modes" aria-label="Tabs"></nav>
   <span class="gap"></span>
-  <span id="sync-msg" class="dim cut" role="status"></span><button id="sync" title="Cuts and song titles, never the recordings">Sync</button>
+  <span id="sync-msg" class="dim cut" role="status"></span><button id="sync" title="Cuts and song titles, never the recordings. Also by itself: AudioManager menu, Automatic Sync">Sync</button>
   <button id="update" class="main" hidden></button>
   <button id="folders-btn">Folders…</button>
   <button id="remote-btn">Phone remote…</button>
@@ -97,6 +97,8 @@
   <p class="dim">Folders with audio on the drives that Backup Manager has scanned. Untick a folder inside a ticked one to leave it out. The files stay where they are.</p>
   <div id="backup-list"></div><p id="backup-msg" class="dim" role="status"></p>
   <div class="ends"><button data-close>Cancel</button><button class="main" id="backup-ok"></button></div></dialog>
+<dialog id="sync-dlg"><strong>Conflict between two Macs</strong><p id="sync-about"></p>
+  <div class="ends"><span></span><button class="main" data-close>Close</button></div></dialog>
 <dialog id="remote-dlg"><strong>Phone remote</strong><div id="remote"></div>
   <div class="ends"><button id="reset-remote">Unpair all phones…</button><button class="main" data-close>Done</button></div></dialog>
 <script src="/app.js"></script>

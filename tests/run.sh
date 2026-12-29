@@ -14,6 +14,7 @@ run player-slim env OUT="${OUT:-build}/AppleSilicon" python3 player.py arm64 187
 run library node --experimental-websocket library.js "$W"
 run backup node --experimental-websocket backup.js "$W"
 run sync python3 sync.py 18811 "$W"
+run sync-page node --experimental-websocket sync-page.js "$W"
 run screens node --experimental-websocket ui.js "$W"
 bad=0
 for i in "${!pids[@]}"; do

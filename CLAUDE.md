@@ -28,4 +28,5 @@ Swift package in `app/`, pages in `web/` (plain JS, no build step).
   - `--data <folder>`: another data folder. `--model <file>`: an existing speech model.
   - `--backup <folder>`: Backup Manager's data folder; without it a test finds none.
   - `--records <url>`: a stand-in for MusicBrainz, AcoustID and the Cover Art Archive (test mode only).
+  - `AM_AUTOSYNC=sends|receives` (environment): automatic sync, which is off in all of these modes. Only with a throwaway repository.
   - `AM_SNAPSHOT=<png>` (environment): saves a picture of the Mac window.

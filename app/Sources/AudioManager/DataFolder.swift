@@ -9,6 +9,11 @@ final class DataFolder: @unchecked Sendable {
     static let local = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("AudioManager")
     private let lock = NSRecursiveLock()
     private var pending: DispatchWorkItem?
+    private var change = ""         // what the pending commit is about
+    /// The recording open in the Split tab, and the file with its cuts.
+    private var opened: (id: String, file: String)?
+    var editing: (id: String, file: String)? { locked { opened } }
+    var taskEnded: (() -> Void)?
     private(set) var attached = false
     private(set) var root: URL
 
@@ -17,6 +22,8 @@ final class DataFolder: @unchecked Sendable {
             ?? (Settings.shared.testing ? FileManager.default.temporaryDirectory.appendingPathComponent("AudioManager-test-\(getpid())") : Self.local)
         let saved = Settings.shared.arg("--data") ?? Settings.shared.get("dataRoot", "")
         if !saved.isEmpty, FileManager.default.fileExists(atPath: saved) { root = URL(fileURLWithPath: saved); attached = true }
+        // Left by a sync that was cut short. Before anything is saved here.
+        if attached, git.rebasing { try? changing { try git.recover() } }
     }
     private func locked<T>(_ f: () throws -> T) rethrows -> T { lock.lock(); defer { lock.unlock() }; return try f() }
 
@@ -53,6 +60,10 @@ final class DataFolder: @unchecked Sendable {
     }
     private func file(_ url: URL) throws -> URL { root.appendingPathComponent("cuts/\(try Self.key(url)).json") }
 
+    /// The Split tab shows this recording's cuts, until it is closed.
+    func edit(_ id: String, _ url: URL) { locked { opened = (try? file(url)).map { (id, $0.lastPathComponent) } } }
+    func closed(_ id: String) { locked { if opened?.id == id { opened = nil } } }
+
     func cuts(_ id: String, _ url: URL) -> Splitter.Saved? {
         locked {
             adopt(id, url)
@@ -63,7 +74,8 @@ final class DataFolder: @unchecked Sendable {
         try locked {
             let f = try file(url), e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
             let d = try e.encode(s)
-            if (try? Data(contentsOf: f)) == d { return }
+            // The same cuts, however they were written: closing a recording must not look like a change.
+            if let old = try? Data(contentsOf: f), old == d || (try? e.encode(JSONDecoder().decode(Splitter.Saved.self, from: old))) == d { return }
             try FileManager.default.createDirectory(at: f.deletingLastPathComponent(), withIntermediateDirectories: true)
             try d.write(to: f, options: .atomic)
         }
@@ -78,6 +90,7 @@ final class DataFolder: @unchecked Sendable {
             try change()
             guard fm.fileExists(atPath: before.path) else { return }
             let after = try file(url)
+            if opened?.file == before.lastPathComponent { opened?.file = after.lastPathComponent }
             if !fm.fileExists(atPath: after.path) { try fm.copyItem(at: before, to: after); commitSoon("Cuts of \(url.lastPathComponent)") }
         }
     }
@@ -122,17 +135,24 @@ final class DataFolder: @unchecked Sendable {
     private func commitSoon(_ message: String) {
         guard attached else { return }
         locked {
-            pending?.cancel()
+            pending?.cancel(); change = message
             let w = DispatchWorkItem { [weak self] in self?.commit(message) }
             pending = w
             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 5, execute: w)
         }
     }
-    func commit(_ message: String) { if attached { locked { _ = Git(root: root).commit(message) } } }
-    func sync() throws -> String { try locked { pending?.cancel(); return try Git(root: root).sync() } }
+    func commit(_ message: String) { if attached { locked { try? git.commit(message) } } }
+    /// While git changes files here, nobody else reads or writes them.
+    func changing<T>(_ f: () throws -> T) rethrows -> T { try locked { let l = DataLock.of(root); l.lock(); defer { l.unlock() }; return try f() } }
+    /// Commits what is not committed yet, for a sync.
+    func saveAll() throws {
+        try changing { pending?.cancel(); try git.recover(); try git.commit(change.isEmpty ? "Update AudioManager data" : change); change = "" }
+    }
 
-    struct Status: Encodable { var folder: String; var attached: Bool; var git: Git.Status }
+    struct Status: Encodable { var folder: String; var attached: Bool; var git: Git.Status; var note: String?; var alert: String? }
     func status(fetch: Bool = false) -> Status {
-        Status(folder: root.path, attached: attached, git: attached ? Git(root: root).status(fetch: fetch) : Git.Status(repo: false))
+        let paused = attached ? git.pause : nil
+        return Status(folder: root.path, attached: attached, git: attached ? git.status(fetch: fetch) : Git.Status(repo: false),
+                      note: paused.map { _ in "Sync stopped by a conflict. Resolve it by hand, then press Sync." }, alert: paused?.seen == false ? paused?.message : nil)
     }
 }
