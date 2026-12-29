@@ -23,7 +23,10 @@ The window has three tabs: **Play**, **Split** and **Tags**. Each keeps what is 
   and Show in Finder. An artist's albums are closed until you click them.
 - Covers come from the files, or from a `cover.jpg`, `folder.jpg`, `front.jpg` or `album.jpg` (or .png) next to them. Artist, album and year come from
   the tags: if an album is in pieces, give all its songs the same album artist in **Tags**.
-- Queue, shuffle, repeat, media keys. Closing the window keeps the music and the phone remote going; Quit ends them.
+- **From Backup Manager…**, in **Folders…**, is there if you use [Backup Manager](https://github.com/andreabarsanti-alt/BackupManager) on this Mac. It lists the
+  folders with audio on the drives it has scanned; tick what you want, and untick folders inside to leave them out. A drive has to be connected
+  to add from it. When it is away its songs leave the library, and they come back with it.
+- Queue (drag a song by its handle to move it, on the phone too), shuffle, repeat, media keys. Closing the window keeps the music and the phone remote going; Quit ends them.
 - **Phone remote…** shows a code to scan with the phone, on the same Wi-Fi. The phone can browse the library and control playback, nothing else.
   If the Mac's address changes, scan again. The connection is plain HTTP: use it on networks you trust.
   A sleeping Mac can't answer the phone.

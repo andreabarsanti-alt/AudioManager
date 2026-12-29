@@ -40,7 +40,10 @@ body[data-page=mac] { height: 100vh; display: flex; flex-direction: column; }
   .desk #tracks .row.numbered { grid-template-columns: 36px minmax(0, 2fr) minmax(0, 1.3fr) 60px 60px; }
 }
 #quality { display: block; min-height: 1.4em; }
-.desk #queue .row { grid-template-columns: minmax(0, 1fr) auto; }
+.desk #queue .row { grid-template-columns: 22px minmax(0, 1fr) auto; }
+.grip { touch-action: none; cursor: grab; padding: 2px 0; color: var(--dim); font-size: 17px; line-height: 1; user-select: none; -webkit-user-select: none; }
+.row.dragged { background: var(--hover); box-shadow: 0 2px 10px #0003; position: relative; z-index: 1; }
+.row.dragged .grip { cursor: grabbing; }
 .row:hover { background: var(--hover); }
 .row.now { color: var(--accent); }
 .row .open { border: 0; padding: 2px 0; text-align: left; background: none; border-radius: 4px; }
@@ -56,6 +59,16 @@ dialog img { display: block; margin: 12px auto; width: 240px; background: #fff; 
 dialog .ends { display: flex; justify-content: space-between; margin-top: 16px; }
 .folder { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 6px 0; }
 .folder span { overflow-wrap: anywhere; }
+.folder small { display: block; }
+#folders-dlg { width: 560px; }
+#backup-dlg { width: 640px; }
+#backup-list { max-height: 50vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; }
+#backup-list h3 { font-size: 14px; margin: 10px 0 2px; }
+#backup-list h3 small { font-weight: 400; }
+#backup-list .kids { padding-left: 22px; }
+.found { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 4px; }
+.found label { display: flex; gap: 6px; align-items: center; min-width: 0; padding: 3px 0; }
+.found button { padding: 0; width: 22px; height: 22px; }
 
 /* Library */
 #views { display: flex; gap: 4px; }
@@ -111,6 +124,8 @@ dialog .ends { display: flex; justify-content: space-between; margin-top: 16px; 
 .phone .tabs { display: flex; gap: 8px; }
 .phone .tabs button { flex: 1; }
 .phone .row { grid-template-columns: minmax(0, 1fr) auto; padding: 4px 0; }
+.phone #queue .row { grid-template-columns: 40px minmax(0, 1fr) auto; }
+.phone .grip { min-height: 48px; }
 .phone #tracks .row { grid-template-columns: 44px minmax(0, 1fr) auto; }
 .phone #tracks .row.numbered { grid-template-columns: minmax(0, 1fr) auto; }
 .phone #tracks .row .cover { width: 44px; }

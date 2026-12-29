@@ -43,6 +43,12 @@ try:
     P("playList",ids=ids[:3]); q=call("/api/queue")[1]; s=P("remove",key=q[0]["key"]); ok("remove current",s["track"]["title"]=="Second Song" and s["playing"],s)
     s=P("volume",value=.3); ok("volume",abs(s["volume"]-.3)<.01)
     ok("no key",call("/api/state",key="x")[0]==401); ok("phone can't manage folders",call("/api/folders",key="pho")[0]==403 and call("/api/folders/remove",{"path":folder},"pho")[0]==403)
+    P("playList",ids=ids[:4],id=ids[1]); K=lambda:[e["key"] for e in call("/api/queue")[1]]; k=K(); cur=k[1]
+    s=P("move",key=k[3],before=k[0]); ok("move up",K()==[k[3],k[0],k[1],k[2]] and s["key"]==cur and s["playing"],K())
+    s=P("move",key=cur); ok("move the playing one last",K()==[k[3],k[0],k[2],cur] and s["key"]==cur,K())
+    P("move",key=cur,before=99999); P("move",key=cur,before=cur); ok("bad move: nothing changes",K()==[k[3],k[0],k[2],cur],K())
+    P("move",key=cur,before=k[2]); P("seek",value=5.7); s=until(lambda s:s["key"]==k[2]); ok("goes on in the new order",s["key"]==k[2],s)
+    P("shuffle",value=True); P("move",key=K()[3],before=K()[0]); P("shuffle",value=False); ok("shuffled moves don't touch the order from before",K()==[k[3],k[0],cur,k[2]],K())
     r=call("/api/remote")[1]; ok("pairing",r.get("url","").endswith("/remote#pho") and r["qr"].startswith("data:image/png"),str(r)[:200])
     ok("bad input",call("/api/player",{"action":"seek"})[0]==400 and call("/api/player",{"action":"nope"})[0]==400)
     try: c=urllib.request.urlopen(B+"/../../etc/passwd").status

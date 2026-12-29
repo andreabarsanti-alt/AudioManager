@@ -12,7 +12,7 @@ let seeking = false, changingVolume = false;
 
 async function api(path, body) {
   const r = await fetch("/api/" + path, { method: body ? "POST" : "GET", headers: { "X-Key": key },
-    body: body && JSON.stringify(body), signal: ["folders/add", "split/add", "tags/cover/choose"].includes(path) ? undefined : AbortSignal.timeout(8000) });
+    body: body && JSON.stringify(body), signal: ["folders/add", "split/add", "tags/cover/choose", "backup"].includes(path) ? undefined : AbortSignal.timeout(8000) });
   const j = await r.json();
   if (!r.ok) throw Object.assign(new Error(j.error), { status: r.status });
   return j;
@@ -59,7 +59,7 @@ function mark() {
 }
 async function lists() {
   if (state.libraryRev !== libraryRev) { const rev = state.libraryRev; tracks = await api("library"); libraryRev = rev; queueRev = -1; forgetCovers(); buildLibrary(); drawTracks(); if (!phone) drawPickers(); }
-  if (state.queueRev !== queueRev) { const rev = state.queueRev; drawQueue(await api("queue")); queueRev = rev; }
+  if (state.queueRev !== queueRev && !dragging) { const rev = state.queueRev; drawQueue(await api("queue")); queueRev = rev; }
   drawCount();
 }
 async function refresh() {
@@ -67,9 +67,59 @@ async function refresh() {
   try { const s = await api("state"); if (before === sent) { apply(s); await lists(); } } catch (e) { fail(e); }
 }
 
+// Dragging by the handle, with mouse or finger; the arrow keys work on it too.
+let dragging = null;
+function moveInQueue(row, before) { return act("move", { key: +row.dataset.key, before: before ? +before.dataset.key : null }); }
+function startDrag(e, row) {
+  if (e.button || dragging) return;
+  e.preventDefault();
+  const list = $("queue"), next = row.nextElementSibling, pane = phone ? document.scrollingElement : $("queue-pane"), handle = e.currentTarget;
+  let y = e.clientY, over = false;
+  dragging = row; row.classList.add("dragged"); handle.setPointerCapture(e.pointerId);
+  // The other rows move around this one: a row that is taken out of the page loses the pointer.
+  const put = before => {
+    const all = [...list.children], to = before ? all.indexOf(before) : all.length;
+    if (to > all.indexOf(row)) while (row.nextElementSibling !== before) list.insertBefore(row.nextElementSibling, row);
+    else while (row.nextElementSibling !== before) list.insertBefore(row.previousElementSibling, row.nextElementSibling);
+  };
+  const place = () => {
+    const others = [...list.querySelectorAll(".row")].filter(r => r !== row), at = others.find(r => { const b = r.getBoundingClientRect(); return y < b.top + b.height / 2; });
+    put(at || null);
+  };
+  // Near the edge the list scrolls along.
+  const roll = () => {
+    if (over) return;
+    const box = phone ? { top: 0, bottom: innerHeight } : pane.getBoundingClientRect(), by = y < box.top + 40 ? -8 : y > box.bottom - 40 ? 8 : 0;
+    if (by) { pane.scrollTop += by; place(); }
+    requestAnimationFrame(roll);
+  };
+  const end = async drop => {
+    if (over) return;
+    over = true; row.classList.remove("dragged");
+    handle.onpointermove = handle.onpointerup = handle.onpointercancel = handle.onlostpointercapture = null; document.removeEventListener("keydown", escape, true);
+    if (!drop) put(next);
+    dragging = null;
+    if (drop && row.nextElementSibling !== next) await moveInQueue(row, row.nextElementSibling);
+    queueRev = -1; refresh();         // what came in meanwhile
+  };
+  const escape = k => { if (k.key === "Escape") { k.preventDefault(); end(false); } };
+  handle.onpointermove = m => { y = m.clientY; place(); };
+  handle.onpointerup = () => end(true); handle.onpointercancel = handle.onlostpointercapture = () => end(false);
+  document.addEventListener("keydown", escape, true);
+  requestAnimationFrame(roll);
+}
+async function nudge(e, row) {
+  const up = e.key === "ArrowUp", to = up ? row.previousElementSibling : row.nextElementSibling;
+  if (!up && e.key !== "ArrowDown") return;
+  e.preventDefault(); if (!to) return;
+  await moveInQueue(row, up ? to : to.nextElementSibling);
+  document.querySelector(`#queue [data-key="${row.dataset.key}"] .grip`)?.focus();
+}
+
 function drawQueue(q) {
   $("queue").replaceChildren(...(q.length ? q.slice(0, LIMIT).map(({ key: k, track: t }) => {
-    const r = el("div", { className: "row" }, el("button", { className: "open cut", textContent: t.title, onclick: () => act("jump", { key: k }) }),
+    const r = el("div", { className: "row" }, el("button", { className: "plain grip", textContent: "≡", title: "Drag to reorder", ariaLabel: `Move ${t.title}: drag, or arrow keys`, onpointerdown: e => startDrag(e, r), onkeydown: e => nudge(e, r) }),
+      el("button", { className: "open cut", textContent: t.title, onclick: () => act("jump", { key: k }) }),
       el("button", { className: "plain", textContent: "Remove", ariaLabel: `Remove ${t.title}`, onclick: () => act("remove", { key: k }) }));
     r.dataset.key = k; return r;
   }) : [el("div", { className: "empty dim", textContent: "The queue is empty." })])); mark();
@@ -90,7 +140,7 @@ $("search").oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeou
 
 async function addFolder() { try { drawFolders(await api("folders/add", {})); refresh(); } catch (e) { fail(e); } }
 function drawFolders(list) {
-  $("folders").replaceChildren(...list.map(f => el("div", { className: "folder" }, el("span", { textContent: f.path + (f.available ? "" : " (not connected)") }),
+  $("folders").replaceChildren(...list.map(f => el("div", { className: "folder" }, el("span", { textContent: f.path + (f.available ? "" : " (not connected)") }, ...(f.skipped.length ? [el("small", { className: "dim", textContent: "Without " + f.skipped.map(s => s.slice(f.path.length + 1)).join(", ") })] : [])),
     el("button", { textContent: "Remove", onclick: async () => { try { drawFolders(await api("folders/remove", { path: f.path })); } catch (e) { fail(e); } } }))));
 }
 function drawRemote(r) {
@@ -127,7 +177,7 @@ if (phone) {
   };
   setTimeout(lookForUpdate, 5000); setInterval(lookForUpdate, 600000);
   $("play-all").onclick = () => act("playList", { ids: shown.map(t => t.id) });
-  $("folders-btn").onclick = async () => { try { drawFolders(await api("folders")); $("folders-dlg").showModal(); } catch (e) { fail(e); } };
+  $("folders-btn").onclick = async () => { try { drawFolders(await api("folders")); $("add-backup").hidden = !(await api("backup/found")).found; $("folders-dlg").showModal(); } catch (e) { fail(e); } };
   $("remote-btn").onclick = async () => { try { drawRemote(await api("remote")); $("remote-dlg").showModal(); } catch (e) { fail(e); } };
   $("add-folder").onclick = addFolder;
   $("rescan").onclick = () => api("rescan", {}).then(refresh, fail);

@@ -32,6 +32,7 @@ final class API: @unchecked Sendable {
     private static let pages = ["/": ("index.html", "text/html; charset=utf-8"), "/remote": ("remote.html", "text/html; charset=utf-8"),
                                 "/app.js": ("app.js", "text/javascript; charset=utf-8"), "/split.js": ("split.js", "text/javascript; charset=utf-8"),
                                 "/library.js": ("library.js", "text/javascript; charset=utf-8"),
+                                "/backup.js": ("backup.js", "text/javascript; charset=utf-8"),
                                 "/tabs.js": ("tabs.js", "text/javascript; charset=utf-8"),
                                 "/tags.js": ("tags.js", "text/javascript; charset=utf-8"),
                                 "/style.css": ("style.css", "text/css; charset=utf-8")]
@@ -71,6 +72,9 @@ final class API: @unchecked Sendable {
             case ("POST", "/api/folders/remove"):
                 if let p = body["path"] as? String { library.remove(p) }
                 return try json(folders())
+            case ("GET", "/api/backup"): return try json(BackupCatalog.drives())
+            case ("GET", "/api/backup/found"): return try json(["found": BackupCatalog.root != nil])
+            case ("POST", "/api/backup/add"): return try json(try addBackup(body))
             case ("POST", "/api/rescan"): library.rescan(); return try json(["ok": true])
             case ("POST", "/api/reveal"):
                 if let u = (body["id"] as? String).flatMap(library.url) { main { NSWorkspace.shared.activateFileViewerSelecting([u]) } }
@@ -124,6 +128,7 @@ final class API: @unchecked Sendable {
         case "enqueue": player.enqueue(ids, next: b["next"] as? Bool ?? false)
         case "jump": player.jump(try need(key))
         case "remove": player.remove(try need(key))
+        case "move": player.move(try need(key), before: (b["before"] as? NSNumber)?.intValue)
         case "clear": player.clear()
         default: throw AppError("Unknown action")
         }
@@ -186,9 +191,24 @@ final class API: @unchecked Sendable {
         }
     }
 
-    private struct Folder: Encodable { var path: String; var available: Bool }
+    private struct Folder: Encodable { var path: String; var available: Bool; var skipped: [String] }
     private func folders() -> [Folder] {
-        library.folders.map { Folder(path: $0, available: FileManager.default.fileExists(atPath: $0)) }
+        library.folders.map { Folder(path: $0, available: FileManager.default.fileExists(atPath: $0), skipped: inside($0, library.skipped)) }
+    }
+    private func inside(_ folder: String, _ paths: [String]) -> [String] { paths.filter { $0.hasPrefix(folder + "/") } }
+
+    /// Folders found by Backup Manager. Its list can be old, so what is gone from the drive is an error.
+    private func addBackup(_ b: [String: Any]) throws -> [Folder] {
+        let add = b["add"] as? [String] ?? [], skip = b["skip"] as? [String] ?? []
+        guard !add.isEmpty else { throw AppError("Tick a folder first.") }
+        for p in add {
+            var folder: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: p, isDirectory: &folder), folder.boolValue else {
+                throw AppError("\(p) isn't there any more. Scan the drive again in Backup Manager.")
+            }
+        }
+        library.add(add, without: skip)
+        return folders()
     }
 
     private struct Remote: Encodable { var url: String?; var qr: String? }

@@ -224,4 +224,4 @@ function drawTracks() {
   }
   $("tracks").replaceChildren(...rows); mark(); drawCount();
 }
-function drawCount() { if (!phone) $("count").textContent = (state?.scanning ? "Scanning… " : "") + summary; }
+function drawCount() { if (!phone) $("count").textContent = (state?.scanning ? (state.toRead > 500 ? `Scanning ${state.read.toLocaleString("en")} of ${state.toRead.toLocaleString("en")}… ` : "Scanning… ") : "") + summary; }

@@ -45,6 +45,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate {
         // With the window closed the app still has to answer the phone promptly (no App Nap).
         activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Phone remote")
         if let f = Settings.shared.arg("--folder") { library.add(f) } else { library.rescan() }
+        // A drive with songs that comes or goes changes the library.
+        for n in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: n, object: nil, queue: .main) { note in
+                guard let at = (note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL)?.path else { return }
+                if library.folders.contains(where: { $0 == at || $0.hasPrefix(at + "/") }) { library.rescan() }
+            }
+        }
         server = Server { [api] in api!.handle($0) }
         // A fixed port keeps the phone's saved page working; any free one if it is taken.
         let wanted = Settings.shared.arg("--port").flatMap(UInt16.init) ?? 8737

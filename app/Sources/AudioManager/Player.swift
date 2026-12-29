@@ -131,6 +131,21 @@ final class Player: NSObject, AVAudioPlayerDelegate {
             if i < queue.count { if playing { start(i) } } else { index = queue.count - 1 }
         }
     }
+    /// Puts an item in front of another one, or last. What is playing goes on. While shuffled, the order from before is kept.
+    func move(_ key: Int, before other: Int?) {
+        guard key != other, queue.contains(where: { $0.key == key }), other == nil || queue.contains(where: { $0.key == other }) else { return }
+        let playing = current?.key
+        func moved(_ list: [Item]) -> [Item] {
+            var list = list
+            guard let i = list.firstIndex(where: { $0.key == key }) else { return list }
+            let item = list.remove(at: i)
+            list.insert(item, at: other.flatMap { o in list.firstIndex { $0.key == o } } ?? list.count)
+            return list
+        }
+        queue = moved(queue); if !shuffle { unshuffled = moved(unshuffled) }
+        index = queue.firstIndex { $0.key == playing } ?? index
+        rev += 1
+    }
     func clear() { queue = []; unshuffled = []; index = -1; rev += 1; stop() }
 
     func setShuffle(_ on: Bool) {
@@ -157,14 +172,14 @@ final class Player: NSObject, AVAudioPlayerDelegate {
         var playing: Bool, position: Double, duration: Double, volume: Float
         var shuffle: Bool, `repeat`: String
         var key: Int?, track: Track?, error: String?
-        var queueRev: Int, queueLength: Int, libraryRev: Int, scanning: Bool
+        var queueRev: Int, queueLength: Int, libraryRev: Int, scanning: Bool, read: Int, toRead: Int
     }
     var state: State {
         let l = library.status
         return State(playing: audio?.isPlaying ?? false, position: audio?.currentTime ?? 0, duration: audio?.duration ?? 0,
                      volume: volume, shuffle: shuffle, repeat: repeatMode.rawValue, key: current?.key,
                      track: current.flatMap { library.track($0.id) }, error: error,
-                     queueRev: rev, queueLength: queue.count, libraryRev: l.rev, scanning: l.scanning)
+                     queueRev: rev, queueLength: queue.count, libraryRev: l.rev, scanning: l.scanning, read: l.read, toRead: l.toRead)
     }
     struct QueueEntry: Encodable { var key: Int; var track: Track }
     var queueEntries: [QueueEntry] {

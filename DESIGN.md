@@ -22,6 +22,12 @@ How AudioManager works and why. Files are in `app/Sources/AudioManager/` unless 
 
 - `Library.swift` reads the tags of each file once. Its cache is dropped when `Track` gets a new field, so the first scan
   after such an update reads all files again.
+- A first scan of thousands of files takes minutes. Files are read 16 at a time (three times as fast from a hard disk), and what has been
+  read is shown and kept in the cache every 20 seconds. Connecting or ejecting a drive with library folders scans again.
+- `skipped`: folders left out inside a library folder. One that was itself added still counts, so a folder in a left-out one can be kept.
+- `BackupCatalog.swift` reads Backup Manager's lists of files (`data/files/<volume id>.tsv`) and never writes there. Its data folder comes from
+  that app's preferences. Drives are matched by volume id, since names change. It only finds folders: the scan reads the files. Songs that
+  are on several drives are not looked for (Andrea, 2026-12-29).
 - `Quality`: the data rate is the size of the sound divided by its length, so covers don't count. It is an average.
 - `web/library.js` groups the files into albums, artists and folders, for both pages. `buildLibrary` runs when the library changed.
 - An album is its name plus its artist: the album artist, or else the artist of more than half of its songs in that folder
@@ -118,4 +124,4 @@ How AudioManager works and why. Files are in `app/Sources/AudioManager/` unless 
 
 `tests/run.sh` checks Apple silicon and Intel at the same time, without sound, on audio made by `make-concerts.sh`:
 `player.py`, `split.py` (cuts, exports, fades), `vinyl.py` (a made-up record, with a stand-in for MusicBrainz),
-`tags.py` (every format, sound and other tags unchanged), `qta.py`, `sync.py` (makes its own repository), `library.js` (albums, covers; Mac and phone) and `ui.js` (pages).
+`tags.py` (every format, sound and other tags unchanged), `qta.py`, `sync.py` (makes its own repository), `library.js` (albums, covers, the queue; Mac and phone), `backup.js` (made-up lists of Backup Manager) and `ui.js` (pages).

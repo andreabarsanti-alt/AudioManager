@@ -92,7 +92,11 @@
   <div id="hear-found" hidden><div id="hear-rows"></div><label class="tick"><input type="checkbox" id="hear-album" checked> Also album, year, track and disc number</label><label class="tick"><input type="checkbox" id="hear-cover" checked> Also covers, for files without one</label></div>
   <div class="ends"><button type="button" data-close>Cancel</button><button class="main" id="hear-ok"></button></div></form></dialog>
 <dialog id="folders-dlg"><strong>Folders in the library</strong><p class="dim">Audio files in these folders and their subfolders. Files are never changed.</p><div id="folders"></div>
-  <div class="ends"><span><button id="add-folder">Add folder…</button> <button id="rescan">Rescan</button></span><button class="main" data-close>Done</button></div></dialog>
+  <div class="ends"><span><button id="add-folder">Add folder…</button> <button id="add-backup" hidden>From Backup Manager…</button> <button id="rescan">Rescan</button></span><button class="main" data-close>Done</button></div></dialog>
+<dialog id="backup-dlg"><strong>Add from Backup Manager</strong>
+  <p class="dim">Folders with audio on the drives that Backup Manager has scanned. Untick a folder inside a ticked one to leave it out. The files stay where they are.</p>
+  <div id="backup-list"></div><p id="backup-msg" class="dim" role="status"></p>
+  <div class="ends"><button data-close>Cancel</button><button class="main" id="backup-ok"></button></div></dialog>
 <dialog id="remote-dlg"><strong>Phone remote</strong><div id="remote"></div>
   <div class="ends"><button id="reset-remote">Unpair all phones…</button><button class="main" data-close>Done</button></div></dialog>
 <script src="/app.js"></script>
@@ -100,5 +104,6 @@
 <script src="/split.js"></script>
 <script src="/tags.js"></script>
 <script src="/tabs.js"></script>
+<script src="/backup.js"></script>
 </body>
 </html>

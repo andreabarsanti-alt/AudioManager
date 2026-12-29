@@ -41,6 +41,7 @@ final class Library: @unchecked Sendable {
     private var scanning = false
     private var again = false
     private var rev = 0
+    private var read = 0, toRead = 0           // files of the running scan
     private let cacheFile: URL? = Settings.shared.testing ? nil
         : FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("com.audiomanager.app/library.json")
 
@@ -54,8 +55,13 @@ final class Library: @unchecked Sendable {
         get { Settings.shared.get("folders", [String]()) }
         set { Settings.shared.set("folders", newValue) }
     }
+    /// Folders inside those that are left out. One that was added itself still counts.
+    var skipped: [String] {
+        get { Settings.shared.get("skippedFolders", [String]()) }
+        set { Settings.shared.set("skippedFolders", newValue) }
+    }
     var all: [Track] { locked { tracks } }
-    var status: (rev: Int, scanning: Bool) { locked { (rev, scanning) } }
+    var status: (rev: Int, scanning: Bool, read: Int, toRead: Int) { locked { (rev, scanning, read, toRead) } }
     /// Recordings added to the Split tab can be played too, without being in the library.
     func url(_ id: String) -> URL? { locked { paths[now(id)] }.map { URL(fileURLWithPath: $0) } ?? recordings.url(locked { now(id) }) }
     func track(_ id: String) -> Track? { locked { let id = now(id); return tracks.first { $0.id == id } } ?? recordings.track(locked { now(id) }) }
@@ -86,7 +92,16 @@ final class Library: @unchecked Sendable {
         if !folders.contains(path) { folders.append(path) }
         rescan()
     }
-    func remove(_ path: String) { folders.removeAll { $0 == path }; rescan() }
+    func add(_ new: [String], without skip: [String]) {
+        folders += new.filter { !folders.contains($0) }
+        skipped = skipped.filter { !new.contains($0) } + skip.filter { !skipped.contains($0) }
+        rescan()
+    }
+    func remove(_ path: String) {
+        folders.removeAll { $0 == path }
+        skipped.removeAll { s in !folders.contains { s.hasPrefix($0 + "/") } }
+        rescan()
+    }
 
     /// A request made during a scan runs another one after it.
     func rescan() {
@@ -99,43 +114,82 @@ final class Library: @unchecked Sendable {
             repeat {
                 locked { again = false }
                 await scan()
-            } while locked({ if again { return true }; scanning = false; return false })
+            } while locked({ if again { return true }; scanning = false; read = 0; toRead = 0; return false })
         }
     }
 
-    static func files(in folder: String) -> [URL] {
+    static func files(in folder: String, without skip: Set<String> = []) -> [URL] {
         let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
         guard let e = FileManager.default.enumerator(at: URL(fileURLWithPath: folder), includingPropertiesForKeys: keys,
                                                      options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
-        return e.compactMap { $0 as? URL }.filter { extensions.contains($0.pathExtension.lowercased()) }
+        var out: [URL] = []
+        for case let u as URL in e {
+            if !skip.isEmpty, skip.contains(u.path) { e.skipDescendants() }
+            else if extensions.contains(u.pathExtension.lowercased()) { out.append(u) }
+        }
+        return out
     }
 
     private func scan() async {
-        var found: [Track] = [], where_: [String: String] = [:]
-        for folder in folders {
-            for url in Self.files(in: folder) {
+        var found: [Track] = [], where_: [String: String] = [:], shown = Date(), new = 0
+        let skip = Set(skipped), lists = folders.map { ($0, Self.files(in: $0, without: skip)) }
+        locked { read = 0; toRead = lists.reduce(0) { $0 + $1.1.count } }
+        for (folder, urls) in lists {
+            var ahead: [String: Track] = [:]
+            for (n, url) in urls.enumerated() {
+                if n % Self.atOnce == 0 { ahead = await fresh(urls[n..<min(n + Self.atOnce, urls.count)], where_) }
+                locked { read += 1 }
                 let id = shortHash(url.path)
                 guard where_[id] == nil,
                       let v = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]),
                       v.isRegularFile == true else { continue }
-                let stamp = "\(v.fileSize ?? 0)-\(v.contentModificationDate?.timeIntervalSince1970 ?? 0)"
+                let stamp = Self.stamp(v)
                 var track: Track
                 if let c = locked({ cache[url.path] }), c.stamp == stamp { track = c.track }
                 else {
-                    track = await Self.read(url, id: id)
+                    if let t = ahead[id] { track = t } else { track = await Self.read(url, id: id) }
+                    new += 1
                     // An unreadable file may still be copying: try again at the next scan.
                     if track.duration > 0 { locked { cache[url.path] = Cached(stamp: stamp, track: track) } }
                 }
                 let dir = url.deletingLastPathComponent().path
                 track.place = dir == folder || dir.hasPrefix(folder + "/") ? (folder as NSString).lastPathComponent + dir.dropFirst(folder.count) : track.folder
                 found.append(track); where_[id] = url.path
+                // Reading thousands of files takes minutes: show and keep what there is so far, with what was there before.
+                if new > 0, Date().timeIntervalSince(shown) > 20 {
+                    let (before, old) = locked { (tracks, paths) }
+                    show(found + before.filter { where_[$0.id] == nil }, where_.merging(old) { a, _ in a })
+                    shown = Date(); new = 0
+                }
             }
         }
-        found.sort {
+        show(found, where_)
+    }
+
+    /// Reads the new and changed ones of these files together: a drive answers several requests faster than one after the other.
+    private static let atOnce = 16
+    private func fresh(_ urls: ArraySlice<URL>, _ have: [String: String]) async -> [String: Track] {
+        await withTaskGroup(of: Track?.self) { group in
+            for url in urls {
+                let id = shortHash(url.path)
+                guard have[id] == nil else { continue }
+                group.addTask { [self] in
+                    guard let v = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]), v.isRegularFile == true,
+                          locked({ cache[url.path] })?.stamp != Self.stamp(v) else { return nil }
+                    return await Self.read(url, id: id)
+                }
+            }
+            return await group.reduce(into: [:]) { if let t = $1 { $0[t.id] = t } }
+        }
+    }
+    private static func stamp(_ v: URLResourceValues) -> String { "\(v.fileSize ?? 0)-\(v.contentModificationDate?.timeIntervalSince1970 ?? 0)" }
+
+    private func show(_ list: [Track], _ where_: [String: String]) {
+        let sorted = list.sorted {
             let a = "\($0.folder)/\($0.file)", b = "\($1.folder)/\($1.file)"
             return a.localizedStandardCompare(b) == .orderedAscending
         }
-        let snapshot = locked { tracks = found; paths = where_; rev += 1; return cache }
+        let snapshot = locked { tracks = sorted; paths = where_; rev += 1; return cache }
         if let f = cacheFile, let d = try? JSONEncoder().encode(snapshot) {
             try? FileManager.default.createDirectory(at: f.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? d.write(to: f, options: .atomic)

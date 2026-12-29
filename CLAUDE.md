@@ -26,5 +26,6 @@ Swift package in `app/`, pages in `web/` (plain JS, no build step).
 - Options of the app's executable:
   - `--port <n>`: test mode, without the real preferences or caches. Add `--store <folder>` for saved cuts, `--mute`, `--headless`.
   - `--data <folder>`: another data folder. `--model <file>`: an existing speech model.
+  - `--backup <folder>`: Backup Manager's data folder; without it a test finds none.
   - `--records <url>`: a stand-in for MusicBrainz, AcoustID and the Cover Art Archive (test mode only).
   - `AM_SNAPSHOT=<png>` (environment): saves a picture of the Mac window.

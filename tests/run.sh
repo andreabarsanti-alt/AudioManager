@@ -12,6 +12,7 @@ run tags-arm python3 tags.py arm64 18831 "$W"; run tags-intel python3 tags.py x8
 run qta-arm python3 qta.py arm64 18801 "$W/Qta"; run qta-intel python3 qta.py x86_64 18802 "$W/Qta"
 run player-slim env OUT="${OUT:-build}/AppleSilicon" python3 player.py arm64 18733 "$W/Gig"
 run library node --experimental-websocket library.js "$W"
+run backup node --experimental-websocket backup.js "$W"
 run sync python3 sync.py 18811 "$W"
 run screens node --experimental-websocket ui.js "$W"
 bad=0
