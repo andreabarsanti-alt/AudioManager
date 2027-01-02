@@ -13,7 +13,7 @@ async function page(url,w,h){const t=await(await fetch("http://127.0.0.1:18782/j
  const send=(method,params={})=>new Promise(r=>{wait[++n]=r;ws.send(JSON.stringify({id:n,method,params}))});
  await send("Runtime.enable");await send("Page.enable");await send("Emulation.setDeviceMetricsOverride",{width:w,height:h,deviceScaleFactor:1,mobile:false});
  const ev=async e=>{const r=(await send("Runtime.evaluate",{expression:e,awaitPromise:true,returnByValue:true})).result;if(r.exceptionDetails)throw Error(e+" -> "+r.exceptionDetails.exception?.description);return r.result.value};
- return{send,ev,errs,shot:async f=>fs.writeFileSync(f,Buffer.from((await send("Page.captureScreenshot")).result.data,"base64")),until:async(e,t=15000)=>{const z=Date.now()+t;while(Date.now()<z){if(await ev(e))return true;await sleep(100)}return false},
+ return{send,ev,errs,shot:async f=>fs.writeFileSync(f,Buffer.from((await send("Page.captureScreenshot")).result.data,"base64")),until:async(e,t=15000)=>{const z=Date.now()+t;let err;while(Date.now()<z){try{err=null;if(await ev(e))return true}catch(x){err=x}await sleep(100)}if(err)console.log("timed out, last error:",err.message);return false},
  mouse:(type,x,y)=>send("Input.dispatchMouseEvent",{type,x,y,button:"left",buttons:type==="mouseReleased"?0:1,clickCount:1})}}
 const event=x=>fetch("http://127.0.0.1:18781/api/data/event",{method:"POST",headers:{"X-Key":"win"},body:JSON.stringify({event:x})}),cuts=d=>W+"/"+d+"/cuts/"+fs.readdirSync(W+"/"+d+"/cuts")[0];
 const other=title=>{git("other","pull -q --rebase");const f=cuts("other"),j=JSON.parse(fs.readFileSync(f));j.songs[0].title=title;j.artist="Elsewhere";fs.writeFileSync(f,JSON.stringify(j,null,1));git("other","commit -qam other");git("other","push -q")};

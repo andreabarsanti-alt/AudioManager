@@ -21,7 +21,8 @@ cat_ loud clap s1 clap v1 s2 clap s3 v2 clap s4 clap & cat_ talk v1 s1 v2 s2 v1 
 C=../Concerts
 mkdir -p ../Qta; $F -i talk.wav -i loud.wav -map 0 -map 1 -c:a aac -b:a 128k -disposition:a:1 0 -f mov ../Qta/voice-memo.qta
 $F -i loud.wav -af "acompressor=threshold=0.1:ratio=6:makeup=2" -b:a 192k $C/loud.mp3 &
-$F -i talk.wav -af "volume=-22dB" -c:a aac -b:a 128k $C/quiet-talk.m4a &
+# No noise substitution: every decoder makes up its own noise for it, and split.py compares the sound of two decoders.
+$F -i talk.wav -af "volume=-22dB" -c:a aac -b:a 128k -aac_pns 0 $C/quiet-talk.m4a &
 $F -i solid.wav -c:a flac $C/solid.flac &
 $F -i talk.wav -c:a pcm_s24le $C/talk24.wav &
 $F -i loud.wav -ac 1 -ar 22050 $C/mono.aiff &
