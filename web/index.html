@@ -12,6 +12,7 @@
   <button id="update" class="main" hidden></button>
   <button id="folders-btn">Folders…</button>
   <button id="remote-btn">Phone remote…</button>
+  <button id="assistant-btn" title="Ask for music, or for help with tags (⇧⌘A)">Assistant</button>
 </header>
 <div id="play-tab" class="desk">
   <div class="bar">
@@ -101,11 +102,14 @@
   <div class="ends"><span></span><button class="main" data-close>Close</button></div></dialog>
 <dialog id="remote-dlg"><strong>Phone remote</strong><div id="remote"></div>
   <div class="ends"><button id="reset-remote">Unpair all phones…</button><button class="main" data-close>Done</button></div></dialog>
+<aside id="chat"></aside>
 <script src="/app.js"></script>
 <script src="/library.js"></script>
 <script src="/split.js"></script>
 <script src="/tags.js"></script>
 <script src="/tabs.js"></script>
 <script src="/backup.js"></script>
+<script src="/assistant.js"></script>
+<script src="/assistant-tools.js"></script>
 </body>
 </html>

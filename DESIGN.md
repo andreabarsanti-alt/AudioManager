@@ -112,6 +112,22 @@ How AudioManager works and why. Files are in `app/Sources/AudioManager/` unless 
   suggestion, 0 wrong.
 - Quitting while listening uses `_exit`: whisper aborts otherwise.
 
+## Assistant
+
+`Assistant.swift` and `web/assistant.js` are the same in PhotoCatalog, BackupManager and AudioManager (but for the app's name in the first): change all three together. What the model can do here is in
+`assistant-tools.js`. The page has the conversation (in memory only) and the loop; the app only asks the service (`assistant/send`, `stop`, `settings`).
+
+- **Tools** are the page's own requests. One that changes something has `prepare` (checks, and counts by itself) and `ask`: it runs only after the click on **Do it**, since file names come from anywhere and may
+  try to steer the model. Keep it so for new ones.
+- No tool writes to a file: `edit_tags` only goes through `edit` in the tag editor, so the cells show as changed, Undo works, and saving is the user's. Playing and the queue don't ask.
+- Only for the window's key, never the phone's. An answer can take minutes, so its requests have no time limit in the page.
+- **Claude Code** (`cli`, the default): `claude -p` for each step, without its own tools, settings or saved sessions, answering by a JSON schema (`say`, `calls`). It gets a clean environment, so that no key in it is used.
+  It must never cost extra: `Assistant.plan` refuses before each request unless Claude Code is signed in with a claude.ai plan, and `noteLimits` stops until the limit resets once extra usage is in use, or is allowed and 95 % of the
+  plan is used. Claude Code tells this only with an answer, so the one that crosses the limit can't be held back.
+- **A local model or another service** (`openai`): OpenAI's chat completions with tools. The key is in the Keychain, one per address, so it never goes to another service or back to the page. https only, but for this Mac; no redirects.
+- The history is only added to, and every tool call gets a result, also when stopped. Saving the settings starts a new conversation.
+- Test: `ASSISTANT_TEST='{"kind":"openai","base":"http://127.0.0.1:<port>/v1","model":"x"}'` (environment) uses a made-up service, without the settings and the Keychain.
+
 ## Data and updates
 
 - `DataFolder` keeps cuts keyed by the recording's content, and known songs as JSONL. Never recordings.

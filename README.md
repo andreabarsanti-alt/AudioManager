@@ -90,6 +90,15 @@ only what lacks a title, artist, album, year or number. Up to 5000 files open at
 - Renaming happens at once, never replaces another file, and can be put back too.
 - For MP3, M4A/M4B, WAV, AIFF and FLAC. Not for QTA, CAF and AAC files.
 
+## Assistant
+
+**Assistant** (⇧⌘A) shows or hides a column on the right where you ask in your own words: "play an hour of something calm", "which albums have songs without a year?". It searches the library, plays, fills the queue,
+and opens files in **Tags** and fills in what you ask for. It never writes to a file: check the table, then press **Save**. The phone can't use it.
+
+By default it is Claude through [Claude Code](https://claude.com/claude-code), signed in on this Mac with a claude.ai plan: no key and no extra cost, it counts towards the plan's
+limits. It stops if Claude Code is not signed in with a plan, and, as soon as Claude Code reports it, when going on would use paid extra usage. **Settings** in the column takes another Claude model, or instead a
+model on your Mac (such as [Ollama](https://ollama.com), at `http://localhost:11434/v1`) or any other service that takes OpenAI's chat completions; a key for it is kept in the Keychain. What you ask and the titles, artists, albums and names of files and folders it looks up are sent to whoever answers, never the sound.
+
 ## Sync between Macs
 
 **Sync…** keeps cuts and song titles (never recordings) in a branch of a private GitHub repository of your own, called

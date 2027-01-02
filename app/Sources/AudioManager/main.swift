@@ -271,6 +271,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         do { try api.splitter.store.attach(dataRoot) } catch { alert("Could not use this folder", error.localizedDescription) }
     }
     @objc func chooseDataFolderMenu(_ sender: Any?) { chooseDataFolder() }
+    @objc func toggleAssistant(_ sender: Any?) { showWindow(); webView?.evaluateJavaScript("window.chat && window.chat.toggle(); 1") }
     @objc func syncData(_ sender: Any?) { showWindow(); webView?.evaluateJavaScript("$('sync').click()") }
 
     @objc func setAutoSync(_ sender: NSMenuItem) { if let m = sender.representedObject as? String, let mode = AutoSync.Mode(rawValue: m) { api.autoSync.changed(mode) } }
@@ -309,6 +310,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         sub("Playback", [item("Play / Pause", #selector(togglePlay(_:)), "p"),
                          item("Next", #selector(nextTrack(_:)), String(UnicodeScalar(NSRightArrowFunctionKey)!)),
                          item("Previous", #selector(previousTrack(_:)), String(UnicodeScalar(NSLeftArrowFunctionKey)!))])
+        let ask = item("Show or Hide the Assistant", #selector(toggleAssistant(_:)), "a"); ask.keyEquivalentModifierMask = [.command, .shift]
+        sub("View", [ask])
         sub("Window", [item("Main Window", #selector(openMain(_:)), "0"),
                        item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
                        item("Close", #selector(NSWindow.performClose(_:)), "w")])

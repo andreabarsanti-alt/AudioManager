@@ -38,6 +38,8 @@ final class API: @unchecked Sendable {
                                 "/backup.js": ("backup.js", "text/javascript; charset=utf-8"),
                                 "/tabs.js": ("tabs.js", "text/javascript; charset=utf-8"),
                                 "/tags.js": ("tags.js", "text/javascript; charset=utf-8"),
+                                "/assistant.js": ("assistant.js", "text/javascript; charset=utf-8"),
+                                "/assistant-tools.js": ("assistant-tools.js", "text/javascript; charset=utf-8"),
                                 "/style.css": ("style.css", "text/css; charset=utf-8")]
 
     func handle(_ r: Request) -> Response {
@@ -104,6 +106,7 @@ final class API: @unchecked Sendable {
                 return try json(["ok": true])
             case ("GET", "/api/remote"): return try json(remote())
             case ("POST", "/api/remote/reset"): phoneKey = randomToken(); return try json(remote())
+            case (_, let p) where p.hasPrefix("/api/assistant/"): return Response(body: Data(try Assistant.request(r.method, String(p.dropFirst(15)), body).utf8))
             case ("POST", let p) where p.hasPrefix("/api/split/"): return try split(String(p.dropFirst(11)), body, r.body)
             case ("POST", let p) where p.hasPrefix("/api/tags/"): return try tags(String(p.dropFirst(10)), body, r.body)
             default: return .error(404, "Not found")
